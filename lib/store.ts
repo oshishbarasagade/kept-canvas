@@ -56,6 +56,8 @@ type State = {
   editingId: string | null;
   /** The one video that may play sound. */
   soundId: string | null;
+  /** Videos that are playing at the moment. */
+  playing: Record<string, boolean>;
   tool: Tool;
   dialog: "search" | "shortcuts" | "settings" | null;
   importing: ImportSource | null;
@@ -83,6 +85,7 @@ export const initialState: State = {
   selection: [],
   editingId: null,
   soundId: null,
+  playing: {},
   tool: "select",
   dialog: null,
   importing: null,

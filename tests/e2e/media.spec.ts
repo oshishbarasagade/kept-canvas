@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { drag, drop, expect, fixture, pixel, readStore, saved, test } from "./helpers";
 
 test("drops several files at once and reports unsupported ones", async ({ page }) => {
@@ -113,12 +114,50 @@ test("a video keeps playing while it is moved, and only one has sound", async ({
   expect(await page.evaluate(() => [...document.querySelectorAll("video")].filter((v) => !v.muted).length)).toBe(1);
 });
 
-test("limits how many videos play at once", async ({ page }) => {
+const playing = (page: Page) =>
+  page.evaluate(() => [...document.querySelectorAll("video")].filter((v) => !v.paused).length);
+
+test("plays a few videos by itself and the others on request", async ({ page }) => {
   await drop(page, Array(12).fill("clip.webm"));
   await expect(page.locator("video")).toHaveCount(12);
-  await page.keyboard.press("Control+-");
-  await page.keyboard.press("Control+-");
-  await expect
-    .poll(() => page.evaluate(() => [...document.querySelectorAll("video")].filter((v) => !v.paused).length))
-    .toBe(8);
+  await page.keyboard.press("Shift+Digit1");
+  // While the view is still moving, the choice of videos changes with it.
+  await page.waitForTimeout(600);
+  await expect.poll(() => playing(page)).toBe(8);
+
+  // Starting another one lets a different one rest, so it never gets too much.
+  const waiting = page.getByRole("button", { name: "Play video" });
+  await expect(waiting).toHaveCount(4);
+  const id = await page.evaluate(() => [...document.querySelectorAll("video")].find((v) => v.paused)!.dataset.id!);
+  const isPlaying = () => page.evaluate((id) => !document.querySelector<HTMLVideoElement>(`video[data-id="${id}"]`)!.paused, id);
+  const spot = await page.locator(`video[data-id="${id}"]`).boundingBox();
+  const start = { x: spot!.x + spot!.width - 10 - 28 - 6 - 14, y: spot!.y + spot!.height - 24 };
+  await page.mouse.click(start.x, start.y);
+  await expect.poll(isPlaying).toBe(true);
+  expect(await playing(page)).toBe(8);
+
+  // A video the user paused stays paused, also after scrolling away and back.
+  await page.mouse.click(start.x, start.y);
+  await expect.poll(isPlaying).toBe(false);
+  await page.mouse.move(640, 600);
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(() => playing(page)).toBe(0);
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(() => playing(page)).toBe(8);
+  expect(await isPlaying()).toBe(false);
+});
+
+test("turning on the sound also starts a paused video, pausing turns it off", async ({ page }) => {
+  await drop(page, ["clip.mp4"], 640, 400);
+  const video = page.locator("video");
+  const state = () => video.evaluate((v: HTMLVideoElement) => ({ paused: v.paused, muted: v.muted }));
+  await expect.poll(state).toEqual({ paused: false, muted: true });
+  await page.getByRole("button", { name: "Pause video" }).click();
+  await expect.poll(state).toEqual({ paused: true, muted: true });
+  await page.getByRole("button", { name: "Unmute video" }).click();
+  await expect.poll(state).toEqual({ paused: false, muted: false });
+  await page.getByRole("button", { name: "Pause video" }).click();
+  await expect.poll(state).toEqual({ paused: true, muted: true });
+  await page.getByRole("button", { name: "Play video" }).click();
+  await expect.poll(state).toEqual({ paused: false, muted: true });
 });

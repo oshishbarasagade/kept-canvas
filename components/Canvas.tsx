@@ -19,7 +19,7 @@ import {
 import type { CanvasElement, Changes, Point, Rect, Viewport } from "@/lib/types";
 import { addFiles } from "@/lib/workspace";
 import { ElementNodes } from "./ElementNodes";
-import { LiveMediaLayer, SoundButtons } from "./LiveMedia";
+import { LiveMediaLayer, VideoControls } from "./LiveMedia";
 import { SelectionFrame } from "./SelectionFrame";
 import { TextEditor } from "./TextEditor";
 
@@ -400,7 +400,7 @@ export function Canvas() {
       <LiveMediaLayer />
       <CanvasStage />
       {isEmpty && tool === "select" && <EmptyHint />}
-      <SoundButtons />
+      <VideoControls />
       <TextEditor />
       <SelectionFrame />
       <Guides />

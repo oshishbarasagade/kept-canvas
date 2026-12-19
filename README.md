@@ -37,6 +37,9 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 | Fit to screen, all shortcuts | Shift + 1, `?` |
 | Delete, undo, redo | Delete, Ctrl/⌘ + Z, Ctrl/⌘ + Shift + Z |
 
+Videos start muted and by themselves, up to eight at a time to avoid lag. The buttons in their corner
+play, pause and turn on the sound.
+
 Click the workspace name for the list of canvases. The export menu saves a canvas or the selection
 as a PNG.
 

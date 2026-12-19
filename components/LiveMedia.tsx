@@ -1,9 +1,9 @@
-import { Volume2, VolumeX } from "lucide-react";
+import { type LucideIcon, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { db } from "@/lib/db";
-import { contains, hitTest, intersects, toScreen, visibleWorld } from "@/lib/geometry";
-import { managePlayback } from "@/lib/playback";
+import { contains, intersects, toScreen, visibleWorld } from "@/lib/geometry";
+import { managePlayback, startVideo, toggleVideo } from "@/lib/playback";
 import { getState, useStore } from "@/lib/store";
 import { COLORS, RADIUS } from "@/lib/style";
 import type { CanvasElement } from "@/lib/types";
@@ -85,13 +85,14 @@ function Video({ id, url, onError }: { id: string; url: string; onError: () => v
     const video = ref.current!;
     const resumeAt = positions.get(id);
     if (resumeAt) video.currentTime = resumeAt;
-    const release = managePlayback(video, () => {
+    const release = managePlayback(id, video, () => {
       // Sound must not come back on its own when the video returns to the screen.
       if (getState().soundId === id) useStore.setState({ soundId: null });
     });
     return () => {
       positions.set(id, video.currentTime);
       release();
+      setPlaying(id, false);
     };
   }, [id]);
 
@@ -107,10 +108,15 @@ function Video({ id, url, onError }: { id: string; url: string; onError: () => v
       disablePictureInPicture
       preload="auto"
       className="size-full object-fill"
+      onPlay={() => setPlaying(id, true)}
+      onPause={() => setPlaying(id, false)}
       onError={onError}
     />
   );
 }
+
+const setPlaying = (id: string, playing: boolean) =>
+  useStore.setState((s) => ({ playing: { ...s.playing, [id]: playing } }));
 
 /** Object URL of a stored file. It is released when the element goes away. */
 function useAssetUrl(assetId: string) {
@@ -136,52 +142,96 @@ function useAssetUrl(assetId: string) {
 }
 
 const BUTTON = 28;
+const GAP = 6;
 const INSET = 10;
 
-/** Speaker buttons sit above the canvas, so they keep their size and sharpness at any zoom. */
-export function SoundButtons() {
+/** Video controls sit above the canvas, so they keep their size and sharpness at any zoom. */
+export function VideoControls() {
   const ids = useIds(isVideo);
-  return ids.map((id) => <SoundButton key={id} id={id} />);
+  return ids.map((id) => <Controls key={id} id={id} />);
 }
 
-const SoundButton = memo(function SoundButton({ id }: { id: string }) {
+const Controls = memo(function Controls({ id }: { id: string }) {
   const audible = useStore((s) => s.soundId === id);
-  const position = useStore(useShallow((s) => buttonPosition(s, id)));
-  if (!position) return null;
-  const Icon = audible ? Volume2 : VolumeX;
+  const playing = useStore((s) => !!s.playing[id]);
+  const place = useStore(useShallow((s) => controlsPlace(s, id)));
+  if (!place) return null;
   return (
-    <button
-      type="button"
+    <div
       data-ui
-      aria-label={audible ? "Mute video" : "Unmute video"}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => useStore.setState({ soundId: audible ? null : id })}
-      className={`absolute top-0 left-0 grid place-items-center rounded-full transition-colors duration-150 ${
-        audible
-          ? "bg-ink text-canvas hover:bg-white"
-          : "bg-black/45 text-white/85 hover:bg-black/70 hover:text-white"
-      }`}
-      style={{
-        width: BUTTON,
-        height: BUTTON,
-        transform: `translate(${position.x}px, ${position.y}px)`,
-      }}
+      className="pointer-events-none absolute top-0 left-0"
+      style={{ transform: `translate(${place.x}px, ${place.y}px)` }}
     >
-      <Icon size={14} strokeWidth={1.8} />
-    </button>
+      <div className="absolute right-0 bottom-0 flex" style={{ gap: GAP }}>
+        <ControlButton
+          label={playing ? "Pause video" : "Play video"}
+          icon={playing ? Pause : Play}
+          filled
+          onClick={() => {
+            if (!toggleVideo(id) && audible) useStore.setState({ soundId: null });
+          }}
+        />
+        {place.both && (
+          <ControlButton
+            label={audible ? "Mute video" : "Unmute video"}
+            icon={audible ? Volume2 : VolumeX}
+            active={audible}
+            onClick={() => {
+              useStore.setState({ soundId: audible ? null : id });
+              // Sound without a picture makes no sense, so this also starts the video.
+              if (!audible) startVideo(id);
+            }}
+          />
+        )}
+      </div>
+    </div>
   );
 });
 
-/** Screen position of the button, or null if the video is off screen, covered or too small. */
-function buttonPosition(s: ReturnType<typeof getState>, id: string) {
+function ControlButton(p: {
+  label: string;
+  icon: LucideIcon;
+  active?: boolean;
+  filled?: boolean;
+  onClick: () => void;
+}) {
+  const Icon = p.icon;
+  return (
+    <button
+      type="button"
+      aria-label={p.label}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={p.onClick}
+      className={`pointer-events-auto grid place-items-center rounded-full transition-colors duration-150 ${
+        p.active
+          ? "bg-ink text-canvas hover:bg-white"
+          : "bg-black/45 text-white/85 hover:bg-black/70 hover:text-white"
+      }`}
+      style={{ width: BUTTON, height: BUTTON }}
+    >
+      <Icon
+        size={p.filled ? 12 : 14}
+        strokeWidth={p.filled ? 1.5 : 1.8}
+        fill={p.filled ? "currentColor" : "none"}
+      />
+    </button>
+  );
+}
+
+/** Bottom right corner for the controls, or null if the video is hidden, covered or too small. */
+function controlsPlace(s: ReturnType<typeof getState>, id: string) {
   const el = s.elements[id];
   if (!el || !intersects(el, visibleWorld(s.viewport, s.screen))) return null;
   const { zoom } = s.viewport;
-  if (Math.min(el.width, el.height) * zoom < BUTTON + INSET * 2) return null;
+  const width = el.width * zoom;
+  if (Math.min(width, el.height * zoom) < BUTTON + INSET * 2) return null;
   const offset = (INSET + BUTTON / 2) / zoom;
   const center = { x: el.x + el.width - offset, y: el.y + el.height - offset };
-  const covered = Object.values(s.elements).some((o) => o.z > el.z && contains(o, center));
-  if (covered || hitTest([el], center) === null) return null;
-  const p = toScreen(center, s.viewport);
-  return { x: p.x - BUTTON / 2, y: p.y - BUTTON / 2 };
+  if (Object.values(s.elements).some((o) => o.z > el.z && contains(o, center))) return null;
+  const corner = toScreen({ x: el.x + el.width, y: el.y + el.height }, s.viewport);
+  return {
+    x: corner.x - INSET,
+    y: corner.y - INSET,
+    both: width >= BUTTON * 2 + GAP + INSET * 2,
+  };
 }

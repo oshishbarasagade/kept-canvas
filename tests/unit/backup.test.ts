@@ -56,7 +56,7 @@ describe("export", () => {
     const files = Object.values(zip.files).filter((f) => !f.dir).map((f) => f.name).sort();
     expect(files).toEqual(["assets/images/pic.png", "assets/videos/clip.webm", "canvases.json", "elements.json", "manifest.json", "settings.json"]);
     const manifest = JSON.parse(await zip.file("manifest.json")!.async("string"));
-    expect(manifest).toMatchObject({ format: "kept-backup", schemaVersion: 3, counts: { canvases: 2, elements: 3, images: 1, videos: 1 } });
+    expect(manifest).toMatchObject({ format: "kept-backup", schemaVersion: 4, counts: { canvases: 2, elements: 3, images: 1, videos: 1 } });
   });
 
   it("leaves out items whose media is gone, and says so", async () => {
@@ -120,7 +120,7 @@ describe("import", () => {
   it.each<[string, RegExp, (zip: JSZip) => void | Promise<void>]>([
     ["a foreign ZIP", /manifest\.json is missing/, (z) => void z.remove("manifest.json")],
     ["another format", /isn’t a Kept backup/, editJson("manifest.json", (m) => { m.format = "x"; })],
-    ["a newer version", /newer version/, editJson("manifest.json", (m) => { m.schemaVersion = 4; })],
+    ["a newer version", /newer version/, editJson("manifest.json", (m) => { m.schemaVersion = 5; })],
     ["missing elements", /elements\.json is missing/, (z) => void z.remove("elements.json")],
     ["broken JSON", /can’t be read/, (z) => void z.file("elements.json", "{")],
     ["a missing media file", /incomplete/, (z) => void z.remove("assets/images/pic.png")],

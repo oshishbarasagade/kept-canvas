@@ -8,7 +8,7 @@ const GROUPS: [string, [string, string][]][] = [
     "Tools",
     [
       ["Select", "V"],
-      ["Note, text", "N  T"],
+      ["Note, text, to-do", "N  T  K"],
       ["Image, video, audio", "I  M  U"],
       ["Shape, arrow", "R  A"],
       ["Draw, frame", "D  F"],

@@ -1,8 +1,10 @@
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { FRAME_TITLE } from "@/lib/hit";
-import { fit, LINE_HEIGHT, NOTE } from "@/lib/measure";
+import { fit, LINE_HEIGHT, NOTE, TODO } from "@/lib/measure";
 import { endEdit, updateLive, useStore } from "@/lib/store";
 import { paperOf } from "@/lib/style";
+import { editTodo } from "@/lib/todo";
+import { textOf } from "@/lib/types";
 import { useLook } from "./useLook";
 
 /** A plain text field placed exactly over the note or text being edited. */
@@ -15,6 +17,7 @@ function Editor({ id }: { id: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const look = useLook();
   const el = useStore((s) => s.elements[id]);
+  const origin = useRef(el?.type === "todo" ? el.items : []);
   const { x, y, zoom } = useStore((s) => s.viewport);
 
   useLayoutEffect(() => {
@@ -24,41 +27,47 @@ function Editor({ id }: { id: string }) {
     field.setSelectionRange(field.value.length, field.value.length);
   }, []);
 
-  if (el?.type !== "note" && el?.type !== "text" && el?.type !== "frame") return null;
+  if (el?.type !== "note" && el?.type !== "text" && el?.type !== "frame" && el?.type !== "todo") {
+    return null;
+  }
   const isNote = el.type === "note";
   const isFrame = el.type === "frame";
   const hugging = el.type === "text" && el.autoWidth;
-  const inset = isNote ? NOTE.padding : 0;
-  const fontSize = el.type === "text" ? el.fontSize : isNote ? look.noteSize : 13;
-  const left = el.x + (isFrame ? 2 : inset);
+  const isTodo = el.type === "todo";
+  const inset = isNote ? NOTE.padding : isTodo ? TODO.padding : 0;
+  const indent = isTodo ? TODO.box : 0;
+  const fontSize = el.type === "text" ? el.fontSize : isFrame ? 13 : look.noteSize;
+  const left = el.x + (isFrame ? 2 : inset + indent);
   const top = isFrame ? el.y - FRAME_TITLE + 2 : el.y + inset;
   const style: CSSProperties = {
     transform: `translate(${x + left * zoom}px, ${y + top * zoom}px) scale(${zoom})`,
     // Room for the next character, so the text never jumps while typing.
-    width: Math.max(el.width - inset * 2 + (hugging ? fontSize : 0), isFrame ? 160 : 0),
+    width: Math.max(el.width - inset * 2 - indent + (hugging ? fontSize : 0), isFrame ? 160 : 0),
     height: isFrame ? FRAME_TITLE - 4 : el.height - inset * 2,
     fontFamily: look.font,
     fontSize,
-    lineHeight: LINE_HEIGHT,
+    lineHeight: isTodo ? TODO.lineHeight : LINE_HEIGHT,
     letterSpacing: 0,
     // Same glyph spacing as on the canvas, so nothing shifts when editing starts.
     textRendering: "geometricPrecision",
     whiteSpace: hugging || isFrame ? "pre" : "pre-wrap",
-    color: el.type === "note" ? paperOf(el, look).ink : look.ink,
+    color: el.type === "note" || el.type === "todo" ? paperOf(el, look).ink : look.ink,
   };
 
   function change(value: string) {
     if (el?.type === "frame") updateLive({ [id]: { ...el, title: value.replace(/\n/g, " ").slice(0, 200) } });
-    else if (el?.type === "note" || el?.type === "text") updateLive({ [id]: fit({ ...el, text: value }) });
+    else if (el?.type === "todo") {
+      updateLive({ [id]: fit({ ...el, items: editTodo(el.items, value, origin.current) }) });
+    } else if (el?.type === "note" || el?.type === "text") updateLive({ [id]: fit({ ...el, text: value }) });
   }
 
   return (
     <textarea
       ref={ref}
       data-ui
-      aria-label={isNote ? "Note" : isFrame ? "Frame title" : "Text"}
-      value={el.type === "frame" ? el.title : el.text}
-      placeholder={isNote ? "Write a note…" : undefined}
+      aria-label={isNote ? "Note" : isFrame ? "Frame title" : isTodo ? "Tasks" : "Text"}
+      value={el.type === "frame" || el.type === "todo" ? textOf(el) : el.text}
+      placeholder={isNote ? "Write a note…" : isTodo ? "Add a task…" : undefined}
       spellCheck={false}
       onChange={(event) => change(event.target.value)}
       onKeyDown={(event) => {

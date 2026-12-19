@@ -6,6 +6,7 @@ import {
   Frame,
   Image,
   Link,
+  ListTodo,
   type LucideIcon,
   Minus,
   MonitorUp,
@@ -32,6 +33,7 @@ const GROUPS: ToolItem[][] = [
   [
     { tool: "note", label: "Add note", key: "N", icon: StickyNote, run: pick("note") },
     { tool: "text", label: "Add text", key: "T", icon: Type, run: pick("text") },
+    { tool: "todo", label: "To-do list", key: "K", icon: ListTodo, run: pick("todo") },
     { tool: "image", label: "Add image", key: "I", icon: Image, run: () => void pickMedia("image") },
     {
       tool: "video",

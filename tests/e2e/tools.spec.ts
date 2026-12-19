@@ -12,13 +12,13 @@ const only = async (page: Page) => {
   return list[0];
 };
 
-test("the toolbar has all twelve tools", async ({ page }) => {
+test("the toolbar has all tools", async ({ page }) => {
   const names = await page
     .getByRole("toolbar", { name: "Tools" })
     .getByRole("button")
     .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
   expect(names).toEqual([
-    "Select", "Add note", "Add text", "Add image", "Add video", "Add audio",
+    "Select", "Add note", "Add text", "To-do list", "Add image", "Add video", "Add audio",
     "Shape", "Arrow", "Draw", "Frame", "Add link", "Screenshot",
   ]);
 });
@@ -156,6 +156,52 @@ test("frames carry what is in them, and have a title", async ({ page }) => {
   expect((await frame(page)).width).toBeCloseTo(406, 0);
   await page.keyboard.press("Control+d");
   expect(await items(page)).toHaveLength(5);
+});
+
+test("to-do lists: write, tick, edit, and keep the ticks", async ({ page }) => {
+  await page.keyboard.press("k");
+  await page.mouse.click(600, 300);
+  await page.keyboard.type("Write hook");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Record a voiceover that is long enough to need a second line");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Publish");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const el = await only(page);
+  expect(el.items.map((i: { text: string }) => i.text)).toHaveLength(3);
+  expect(el.width).toBe(260);
+
+  // First box, then the last one, which sits below the task with two lines.
+  await page.mouse.click(el.x + 24, el.y + 16 + 13);
+  await page.mouse.click(el.x + 24, el.y + el.height - 16 - 13);
+  const ticks = async () => (await only(page)).items.map((i: { done: boolean }) => i.done);
+  expect(await ticks()).toEqual([true, false, true]);
+  await page.keyboard.press("Control+z");
+  expect(await ticks()).toEqual([true, false, false]);
+
+  await page.waitForTimeout(450);
+  await page.mouse.dblclick(el.x + 150, el.y + 29);
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("Pick a topic");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  expect(await ticks()).toEqual([false, true, false, false]);
+
+  // Wider, the long task needs fewer lines, so the list gets lower.
+  const before = await only(page);
+  const side = (await page.locator('[data-handle="e"]').boundingBox())!;
+  await drag(page, [side.x + 12, side.y + 12], [side.x + 312, side.y + 12]);
+  expect((await only(page)).height).toBeLessThan(before.height);
+  await page.reload();
+  await expect(page.getByTestId("canvas")).toBeVisible();
+  expect(await ticks()).toEqual([false, true, false, false]);
+
+  // A list without tasks leaves nothing behind.
+  await page.keyboard.press("k");
+  await page.mouse.click(300, 600);
+  await page.keyboard.press("Escape");
+  await only(page);
 });
 
 test("links: checked, opened, changed, and made from pasted addresses", async ({ page, context }) => {

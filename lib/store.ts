@@ -25,7 +25,7 @@ import {
 } from "./types";
 
 export const TOOLS = [
-  "select", "note", "text", "image", "video", "audio",
+  "select", "note", "text", "todo", "image", "video", "audio",
   "shape", "arrow", "draw", "frame", "link", "screenshot",
 ] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -236,6 +236,12 @@ export function deleteSelection() {
   commit(Object.fromEntries(selection.map((id) => [id, null])), { immediate: true });
 }
 
+/** Set by the module that measures text, which itself needs the store. */
+let fitItems = (el: CanvasElement) => el;
+export const connectMeasure = (fit: typeof fitItems) => {
+  fitItems = fit;
+};
+
 // Text editing. One session, from focus to blur, is one undo step.
 let editOrigin: CanvasElement | null = null;
 
@@ -243,7 +249,7 @@ export function beginEdit(id: string) {
   endEdit();
   const el = getState().elements[id];
   if (el?.type === "link") return set({ linking: { id, at: el } });
-  if (el?.type !== "note" && el?.type !== "text" && el?.type !== "frame") return;
+  if (el?.type !== "note" && el?.type !== "text" && el?.type !== "frame" && el?.type !== "todo") return;
   editOrigin = el;
   set({ editingId: id, selection: [id], tool: "select" });
 }
@@ -265,6 +271,11 @@ export function endEdit() {
   set({ editingId: null });
   // Text without characters would be invisible, so it is removed.
   if (el?.type === "text" && !el.text.trim()) updateLive({ [editingId]: null });
+  if (el?.type === "todo") {
+    const items = el.items.filter((item) => item.text.trim());
+    if (!items.length) updateLive({ [editingId]: null });
+    else if (items.length < el.items.length) updateLive({ [editingId]: fitItems({ ...el, items }) });
+  }
   recordHistory(before);
 }
 

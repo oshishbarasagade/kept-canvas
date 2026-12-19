@@ -65,6 +65,9 @@ export type DrawElement = ElementBase & {
 };
 
 export type FrameElement = ElementBase & { type: "frame"; title: string };
+export type TodoItem = { text: string; done: boolean };
+export type TodoElement = ElementBase & { type: "todo"; items: TodoItem[]; color?: NoteColor };
+
 export type LinkElement = ElementBase & { type: "link"; url: string; title: string };
 
 export type CanvasElement =
@@ -76,7 +79,8 @@ export type CanvasElement =
   | ArrowElement
   | DrawElement
   | FrameElement
-  | LinkElement;
+  | LinkElement
+  | TodoElement;
 
 export type AssetKind = "image" | "video" | "audio";
 
@@ -147,13 +151,14 @@ export const isMedia = (el: CanvasElement): el is MediaElement =>
 export const hasAsset = (el: CanvasElement): el is MediaElement | AudioElement =>
   isMedia(el) || el.type === "audio";
 
-export type ColoredElement = NoteElement | ShapeElement | ArrowElement | DrawElement;
+export type ColoredElement = NoteElement | TodoElement | ShapeElement | ArrowElement | DrawElement;
 export const isColored = (el: CanvasElement): el is ColoredElement =>
-  el.type === "note" || el.type === "shape" || el.type === "arrow" || el.type === "draw";
+  ["note", "todo", "shape", "arrow", "draw"].includes(el.type);
 
 /** Words by which an item can be found and copied. */
 export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
+  if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame") return el.title;
   if (el.type === "link") return el.title ? `${el.title} ${el.url}` : el.url;
   return el.type === "audio" ? el.name : "";

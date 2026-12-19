@@ -93,7 +93,11 @@ function Painted({ el, editing }: { el: CanvasElement; editing: boolean }) {
   const look = useLook();
   const audio = useStore((s) => (s.audio?.id === el.id ? s.audio : undefined));
   const shapes = paint(el, look, audio);
-  const shown = !editing ? shapes : el.type === "text" ? [] : shapes.slice(0, 1);
+  const shown = !editing ? shapes : el.type === "text"
+      ? []
+      : el.type === "todo"
+        ? shapes.filter((shape) => shape.kind !== "Text")
+        : shapes.slice(0, 1);
   return shown.map(({ kind, ...props }, i) => {
     const Kind = KINDS[kind] as ComponentType<typeof props>;
     return <Kind key={i} {...props} />;

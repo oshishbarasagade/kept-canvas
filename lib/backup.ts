@@ -27,10 +27,11 @@ import {
 
 export const FORMAT = "kept-backup";
 /**
- * Version 2 added canvases.json, version 3 audio, shapes, arrows, drawings, frames and links.
+ * Version 2 added canvases.json, version 3 audio, shapes, arrows, drawings, frames and links,
+ * version 4 to-do lists.
  * Older backups can still be imported.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 /** JSZip builds archives in memory, and browsers cap a single buffer near 2 GB. */
 export const MAX_BACKUP_BYTES = 1.7 * 1024 ** 3;
 
@@ -227,6 +228,13 @@ export function parseElement(
     const { points, stroke } = raw;
     if (points.length < 4 || points.length % 2 || !points.every(isNumber)) throw bad;
     return { ...base, type: "draw", points, stroke, ...color };
+  }
+  if (raw.type === "todo" && Array.isArray(raw.items) && raw.items.length) {
+    const items = raw.items.map((item: unknown) => {
+      if (!isObject(item) || typeof item.text !== "string") throw bad;
+      return { text: item.text.replace(/\n/g, " "), done: item.done === true };
+    });
+    return { ...base, type: "todo", items, ...color };
   }
   if (raw.type === "frame" && typeof raw.title === "string") {
     return { ...base, type: "frame", title: raw.title.slice(0, 200) };

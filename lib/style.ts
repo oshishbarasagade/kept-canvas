@@ -1,4 +1,4 @@
-import type { Appearance, ColoredElement, NoteColor, NoteElement } from "./types";
+import type { Appearance, ColoredElement, NoteColor } from "./types";
 
 /** Looks of canvas items, shared by the screen, the text editor and image export. */
 export const RADIUS = 6;
@@ -93,11 +93,12 @@ export function lookOf(settings: Pick<Appearance, "fontSize" | "background">, fo
 }
 
 /** On light canvases, plain paper would disappear. There it is white with a fine outline. */
-export function paperOf(note: NoteElement, look: Look) {
-  const { fill, ink } = PAPER[note.color ?? "paper"];
+export function paperOf(el: { color?: NoteColor }, look: Look) {
+  const color = el.color ?? "paper";
+  const { fill, ink } = PAPER[color];
   const light = look.ink === ON_LIGHT.ink;
   return {
-    fill: light && (note.color ?? "paper") === "paper" ? "#ffffff" : fill,
+    fill: light && color === "paper" ? "#ffffff" : fill,
     ink,
     line: light ? look.cardLine : undefined,
   };
@@ -108,4 +109,4 @@ export const lineColor = (color: NoteColor | undefined, look: Look) =>
 
 /** Colour of a swatch for the given item. */
 export const swatchOf = (el: ColoredElement, color: NoteColor, look: Look) =>
-  el.type === "note" ? PAPER[color].fill : lineColor(color, look);
+  el.type === "note" || el.type === "todo" ? PAPER[color].fill : lineColor(color, look);

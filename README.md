@@ -28,7 +28,7 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 | Pan | Scroll, hold Space and drag, or drag with the middle mouse button. One finger on touch screens |
 | Zoom | Ctrl/⌘ + scroll, pinch, or Ctrl/⌘ + `+` / `-` / `0` |
 | Add files | Drop or paste them, or press `I` image, `M` video, `U` audio |
-| Write | `N` note, `T` text |
+| Write | `N` note, `T` text, `K` to-do list. In a list, every line is a task |
 | Draw | `R` shape, `A` arrow or line, `D` pencil or eraser, `F` frame |
 | Link, screenshot | `L`, `S`. A pasted web address also becomes a link |
 | Edit text | Double-click, or Enter. On touch screens, tap a selected note |

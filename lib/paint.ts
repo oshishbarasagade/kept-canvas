@@ -1,8 +1,8 @@
 import type Konva from "konva";
 import { FRAME_TITLE } from "./hit";
-import { LINE_HEIGHT, NOTE } from "./measure";
+import { LINE_HEIGHT, NOTE, TODO, todoRows, todoTextWidth } from "./measure";
 import { type Look, lineColor, paperOf, RADIUS } from "./style";
-import type { AudioElement, CanvasElement, LinkElement, Point } from "./types";
+import type { AudioElement, CanvasElement, LinkElement, Point, TodoElement } from "./types";
 import { hostOf } from "./url";
 
 export type Shape =
@@ -31,6 +31,13 @@ export function audioHit(el: AudioElement, p: Point): "toggle" | number | null {
   const bar = track(el);
   if (Math.abs(y - bar.y) > 10 || x < bar.x - 4 || x > bar.x + bar.width + 4) return null;
   return Math.max(0, Math.min(1, (x - bar.x) / bar.width));
+}
+
+/** Index of the task whose box is at `p`, or -1. */
+export function todoHit(el: TodoElement, p: Point): number {
+  if (p.x < el.x || p.x > el.x + TODO.padding + TODO.box - 4) return -1;
+  const y = p.y - el.y;
+  return todoRows(el).findIndex((row, i) => y >= row.top && y < row.top + row.height && el.items[i]!.text);
 }
 
 /** Whether `p` is on the arrow that opens a link. */
@@ -81,6 +88,59 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
           fill: paper.ink,
           fontSize: look.noteSize,
         },
+      ];
+    }
+    case "todo": {
+      const paper = paperOf(el, look);
+      const size = 16;
+      const firstLine = look.noteSize * TODO.lineHeight;
+      return [
+        { kind: "Rect", ...box, cornerRadius: RADIUS, fill: paper.fill, stroke: paper.line, strokeWidth: 1 },
+        ...todoRows(el).flatMap((row, i): Shape[] => {
+          const { text: task, done } = el.items[i]!;
+          const x = el.x + TODO.padding;
+          const y = el.y + row.top + (firstLine - size) / 2;
+          const faded = !task || done;
+          return [
+            {
+              kind: "Rect",
+              x,
+              y,
+              width: size,
+              height: size,
+              cornerRadius: 5,
+              stroke: paper.ink,
+              strokeWidth: 1.5,
+              fill: done ? paper.ink : undefined,
+              opacity: done ? 0.55 : 0.4,
+            },
+            ...(done
+              ? [
+                  {
+                    kind: "Line",
+                    points: [x + 4.2, y + 8.3, x + 7, y + 11, x + 11.8, y + 5.4],
+                    stroke: paper.fill,
+                    strokeWidth: 1.8,
+                    lineCap: "round",
+                    lineJoin: "round",
+                  } as Shape,
+                ]
+              : []),
+            {
+              kind: "Text",
+              ...text,
+              lineHeight: TODO.lineHeight,
+              x: x + TODO.box,
+              y: el.y + row.top,
+              width: todoTextWidth(el),
+              text: task || (el.items.length === 1 ? "Add a task…" : ""),
+              fill: paper.ink,
+              fontSize: look.noteSize,
+              opacity: faded ? 0.45 : 1,
+              textDecoration: done ? "line-through" : "",
+            },
+          ];
+        }),
       ];
     }
     case "text":

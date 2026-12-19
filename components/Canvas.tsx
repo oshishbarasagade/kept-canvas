@@ -6,11 +6,12 @@ import { beginCreation, type Creation, isDrawingTool } from "@/lib/create";
 import { withContents } from "@/lib/frames";
 import { boundsOf, contains, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
 import { hitTest } from "@/lib/hit";
-import { fitText, NOTE, TEXT } from "@/lib/measure";
-import { audioHit, linkHit } from "@/lib/paint";
+import { fit, fitText, NOTE, TEXT, TODO } from "@/lib/measure";
+import { audioHit, linkHit, todoHit } from "@/lib/paint";
 import { moveElement } from "@/lib/resize";
 import {
   beginEdit,
+  commit,
   deleteSelection,
   createAndEdit,
   endEdit,
@@ -41,7 +42,7 @@ type Gesture =
   | { kind: "move"; start: Point; before: CanvasElement[]; els: CanvasElement[]; others: Rect[] }
   | { kind: "create"; creation: Creation }
   | { kind: "box"; start: Point; before: string[] }
-  | { kind: "place"; tool: "note" | "text" | "link" }
+  | { kind: "place"; tool: "note" | "text" | "todo" | "link" }
   | { kind: "pinch"; distance: number; center: Point; viewport: Viewport };
 
 const isUi = (target: EventTarget) => (target as HTMLElement).closest("[data-ui]") !== null;
@@ -52,9 +53,15 @@ const hitAt = (p: Point, touch: boolean) => {
   return hitTest(Object.values(elements), toWorld(p, viewport), reach);
 };
 
-/** The buttons drawn on audio and link cards. */
+/** The buttons drawn on audio and link cards, and the boxes of to-do lists. */
 function cardAction(el: CanvasElement, p: Point): (() => void) | null {
   if (el.type === "link") return linkHit(el, p) ? () => void openLink(el.url) : null;
+  if (el.type === "todo") {
+    const index = todoHit(el, p);
+    if (index < 0) return null;
+    const items = el.items.map((item, i) => (i === index ? { ...item, done: !item.done } : item));
+    return () => commit({ [el.id]: { ...el, items } });
+  }
   if (el.type !== "audio") return null;
   const part = audioHit(el, p);
   if (part === null) return null;
@@ -72,11 +79,16 @@ function loosen(el: CanvasElement, moving: Set<string>): CanvasElement {
   };
 }
 
-function place(tool: "note" | "text" | "link", at: Point) {
+function place(tool: "note" | "text" | "todo" | "link", at: Point) {
   if (tool === "link") return useStore.setState({ linking: { at }, tool: "select" });
   const id = crypto.randomUUID();
   const z = topZ() + 1;
   const { canvasId } = getState();
+  if (tool === "todo") {
+    const items = [{ text: "", done: false }];
+    const el = fit({ id, canvasId, type: "todo", ...at, width: TODO.width, height: 0, z, items });
+    return createAndEdit({ ...el, x: at.x - el.width / 2, y: at.y - el.height / 2 });
+  }
   if (tool === "note") {
     const { width, height } = NOTE;
     createAndEdit({
@@ -323,7 +335,7 @@ export function Canvas() {
       useStore.setState({ moving: true });
       return;
     }
-    if (current === "note" || current === "text" || current === "link") {
+    if (current === "note" || current === "text" || current === "todo" || current === "link") {
       gesture.current = { kind: "place", tool: current };
       return;
     }
@@ -458,7 +470,7 @@ export function Canvas() {
         ? "cursor-text"
         : erasing
           ? "cursor-cell"
-          : tool === "note" || tool === "link" || isDrawingTool(tool)
+          : tool === "note" || tool === "todo" || tool === "link" || isDrawingTool(tool)
             ? "cursor-crosshair"
             : overButton
               ? "cursor-pointer"

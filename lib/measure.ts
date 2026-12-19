@@ -1,10 +1,12 @@
 import Konva from "konva";
-import { getState, useStore } from "./store";
+import { connectMeasure, getState, useStore } from "./store";
 import { type Look, lookOf } from "./style";
-import type { CanvasElement, NoteElement, Size, TextElement } from "./types";
+import type { CanvasElement, NoteElement, Size, TextElement, TodoElement } from "./types";
 
 export const LINE_HEIGHT = 1.45;
 export const NOTE = { padding: 18, width: 240, height: 160 };
+/** To-do lists: room on the left for the boxes, and more air between the lines. */
+export const TODO = { padding: 16, box: 30, width: 260, lineHeight: 1.8 };
 export const TEXT = { fontSize: 24, width: 12 };
 
 Konva.legacyTextRendering = false;
@@ -15,9 +17,10 @@ export function currentLook(): Look {
   return lookOf(settings, shownFont);
 }
 
-function measure(text: string, fontSize: number, width?: number): Size {
-  ruler ??= new Konva.Text({ lineHeight: LINE_HEIGHT });
+function measure(text: string, fontSize: number, width?: number, lineHeight = LINE_HEIGHT): Size {
+  ruler ??= new Konva.Text();
   ruler.setAttrs({
+    lineHeight,
     text: text || " ",
     fontFamily: currentLook().font,
     fontSize,
@@ -44,9 +47,30 @@ export function fitText(el: TextElement): TextElement {
   return { ...el, width: Math.max(Math.ceil(width) + 1, TEXT.width), height };
 }
 
+export const todoTextWidth = (el: TodoElement) =>
+  Math.max(el.width - TODO.padding * 2 - TODO.box, 1);
+
+/** Position of every task below the top of the list. Long tasks take several lines. */
+export function todoRows(el: TodoElement): { top: number; height: number }[] {
+  let top = TODO.padding;
+  return el.items.map((item) => {
+    const { height } = measure(item.text, currentLook().noteSize, todoTextWidth(el), TODO.lineHeight);
+    const row = { top, height };
+    top += height;
+    return row;
+  });
+}
+
+/** Lists are always exactly as high as their tasks. */
+function fitTodo(el: TodoElement): TodoElement {
+  const last = todoRows(el).at(-1)!;
+  return { ...el, height: Math.ceil(last.top + last.height + TODO.padding) };
+}
+
 export function fit<T extends CanvasElement>(el: T): T {
   if (el.type === "note") return fitNote(el) as T;
   if (el.type === "text") return fitText(el) as T;
+  if (el.type === "todo") return fitTodo(el) as T;
   return el;
 }
 
@@ -59,3 +83,5 @@ export function refit() {
     elements: Object.fromEntries(Object.entries(s.elements).map(([id, el]) => [id, fit(el)])),
   }));
 }
+
+connectMeasure(fit);

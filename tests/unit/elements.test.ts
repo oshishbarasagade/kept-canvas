@@ -7,6 +7,7 @@ import { hitTest } from "@/lib/hit";
 import { moveElement, resizeElements } from "@/lib/resize";
 import { commit, deleteSelection, getState, initialState, recordHistory, select, undo, updateLive, useStore } from "@/lib/store";
 import type { ArrowElement, CanvasElement, FrameElement } from "@/lib/types";
+import { editTodo } from "@/lib/todo";
 import { hostOf, parseUrl } from "@/lib/url";
 import { note } from "./helpers";
 
@@ -114,6 +115,26 @@ it("cards only get wider", () => {
   expect(resizeElements([link], "w", 500, 0, same)[0]).toMatchObject({ x: 100, width: 180 });
 });
 
+describe("to-do lists", () => {
+  const items = [{ text: "one", done: true }, { text: "two", done: false }, { text: "three", done: true }];
+  const edit = (text: string) => editTodo(items, text).map((i) => (i.done ? "x " : "- ") + i.text);
+
+  it("keep ticks with their tasks, whatever is edited", () => {
+    expect(edit("one\ntwo\nthree")).toEqual(["x one", "- two", "x three"]);
+    expect(edit("new\none\ntwo\nthree")).toEqual(["- new", "x one", "- two", "x three"]);
+    expect(edit("one\ntwo\n\nthree")).toEqual(["x one", "- two", "- ", "x three"]);
+    expect(edit("one\nthree")).toEqual(["x one", "x three"]);
+    expect(edit("one!\ntwo\nthree")).toEqual(["x one!", "- two", "x three"]);
+    expect(edit("")).toEqual(["- "]);
+  });
+
+  it("give the tick to the right half when a task is split", () => {
+    const joined = [{ text: "newone", done: true }];
+    expect(editTodo(joined, "new\none", items).map((i) => i.done)).toEqual([false, true]);
+    expect(editTodo([{ text: "one", done: true }], "one\n", items).map((i) => i.done)).toEqual([true, false]);
+  });
+});
+
 describe("addresses", () => {
   it("accepts what people type", () => {
     expect(parseUrl("example.com")).toBe("https://example.com/");
@@ -139,12 +160,17 @@ describe("items from backups", () => {
     expect(parse({ type: "draw", points: [0, 0, 1, 1], stroke: 2 })).toMatchObject({ stroke: 2 });
     expect(parse({ type: "frame", title: "Ideas" })).toMatchObject({ title: "Ideas" });
     expect(parse({ type: "audio", assetId: "song", name: "Song", duration: 3 })).toMatchObject({ duration: 3 });
+    expect(parse({ type: "todo", items: [{ text: "a", done: true }, { text: "b" }] })).toMatchObject({
+      items: [{ text: "a", done: true }, { text: "b", done: false }],
+    });
     expect(parse({ type: "link", url: "https://a.b/", title: "" })).toMatchObject({ url: "https://a.b/" });
   });
 
   it.each([
     { type: "link", url: "javascript:alert(1)", title: "" },
     { type: "shape", kind: "star" },
+    { type: "todo", items: [] },
+    { type: "todo", items: [{ done: true }] },
     { type: "draw", points: [0, 0, 1], stroke: 2 },
     { type: "draw", points: [0, 0, 1, "1"], stroke: 2 },
     { type: "arrow", start: { x: 0 }, end: { x: 1, y: 1 } },

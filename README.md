@@ -2,6 +2,8 @@
 
 **Your Workspace. Your Device. Your Data.**
 
+**[Open the app: kept-canvas.vercel.app](https://kept-canvas.vercel.app)**
+
 A minimal infinite canvas for images, videos and notes. No account, no cloud, no subscription:
 everything is stored in your browser and works offline. Free and open source under the MIT License.
 

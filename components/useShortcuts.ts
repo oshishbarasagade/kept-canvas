@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { duplicateSelection, moveToLayer } from "@/lib/actions";
+import { withContents } from "@/lib/frames";
+import { moveElement } from "@/lib/resize";
 import {
   beginEdit,
   commit,
@@ -15,7 +17,7 @@ import {
   zoomStep,
   zoomToFit,
 } from "@/lib/store";
-import { pickMedia } from "./pickMedia";
+import { TOOL_KEYS } from "./Toolbar";
 
 const ARROWS: Record<string, [number, number]> = {
   arrowleft: [-1, 0],
@@ -26,8 +28,9 @@ const ARROWS: Record<string, [number, number]> = {
 
 function nudge([dx, dy]: [number, number], step: number) {
   const { selection, elements } = getState();
-  const els = selection.flatMap((id) => elements[id] ?? []);
-  commit(Object.fromEntries(els.map((el) => [el.id, { ...el, x: el.x + dx * step, y: el.y + dy * step }])));
+  const selected = selection.flatMap((id) => elements[id] ?? []);
+  const els = withContents(selected, Object.values(elements));
+  commit(Object.fromEntries(els.map((el) => [el.id, moveElement(el, dx * step, dy * step)])));
 }
 
 export function useShortcuts() {
@@ -69,11 +72,9 @@ export function useShortcuts() {
       const onCanvas = event.target === document.body;
       const arrow = ARROWS[key];
 
-      if (key === "v") run(() => setTool("select"));
-      else if (key === "n") run(() => setTool("note"));
-      else if (key === "t") run(() => setTool("text"));
-      else if (key === "i") run(() => pickMedia("image"));
-      else if (key === "m") run(() => pickMedia("video"));
+      const tool = event.shiftKey ? undefined : TOOL_KEYS.get(key);
+
+      if (tool) run(tool);
       else if (key === "]") run(() => moveToLayer("front"));
       else if (key === "[") run(() => moveToLayer("back"));
       else if (key === "?") run(() => setDialog("shortcuts"));

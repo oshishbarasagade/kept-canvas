@@ -1,5 +1,6 @@
 import {
   type AssetEntry,
+  assetFolder,
   type Backup,
   type BackupSource,
   createManifest,
@@ -10,7 +11,7 @@ import {
 import type { WorkspaceDB } from "./db";
 import { EXTENSIONS } from "./media";
 import type { AssetMeta } from "./types";
-import { isMedia } from "./types";
+import { hasAsset } from "./types";
 
 type Dir = FileSystemDirectoryHandle;
 
@@ -110,7 +111,7 @@ export async function chooseHome(picked: Dir, workspaceName: string): Promise<Di
 /** Readable names, made unique by a part of the id: "beach-1f3c9a2b.jpg". */
 function assetPath(asset: AssetMeta) {
   const base = cleanName(asset.name.replace(/\.[^.]*$/, ""));
-  return `assets/${asset.kind}s/${base}-${asset.id.slice(0, 8)}.${EXTENSIONS[asset.mime] ?? "bin"}`;
+  return `${assetFolder(asset.kind)}/${base}-${asset.id.slice(0, 8)}.${EXTENSIONS[asset.mime] ?? "bin"}`;
 }
 
 export class FolderConflict extends Error {}
@@ -142,7 +143,7 @@ export async function writeFolder(
 
   const written = new Map((previous?.assets ?? []).map((a) => [a.id, a]));
   const entries: AssetEntry[] = [];
-  for (const id of new Set(elements.filter(isMedia).map((el) => el.assetId))) {
+  for (const id of new Set(elements.filter(hasAsset).map((el) => el.assetId))) {
     const old = written.get(id);
     if (old && (await readFile(root, old.path))?.size === old.size) {
       entries.push(old);
@@ -156,7 +157,7 @@ export async function writeFolder(
     entries.push(entry);
   }
   const stored = new Set(entries.map((a) => a.id));
-  const kept = elements.filter((el) => !isMedia(el) || stored.has(el.assetId));
+  const kept = elements.filter((el) => !hasAsset(el) || stored.has(el.assetId));
 
   const revision = crypto.randomUUID();
   // Remember both: if this stops halfway, either one is still recognised as our own.

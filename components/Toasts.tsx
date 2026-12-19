@@ -12,13 +12,13 @@ export function Toasts() {
         <div
           key={t.id}
           style={{ "--enter-y": "8px" } as React.CSSProperties}
-          className="pointer-events-auto flex max-w-[440px] animate-enter items-center gap-1 rounded-[12px] bg-ink py-1 pr-1 pl-4 text-[12.5px] leading-[18px] font-medium text-[#26272c] shadow-panel"
+          className="pointer-events-auto flex max-w-[440px] animate-enter items-center gap-1 rounded-[12px] bg-ink py-1 pr-1 pl-4 text-[calc(12.5px*var(--text))] leading-[18px] font-medium text-on-ink shadow-panel"
         >
           <span className="py-1.5 pr-3 break-words [overflow-wrap:anywhere]">{t.message}</span>
           {t.action && (
             <button
               type="button"
-              className="h-[30px] shrink-0 rounded-[9px] bg-[#26272c] px-3 text-ink transition-colors hover:bg-black"
+              className="h-[30px] shrink-0 rounded-[9px] bg-on-ink px-3 text-ink transition-opacity hover:opacity-85"
               onClick={() => {
                 dismissToast(t.id);
                 t.action?.run();

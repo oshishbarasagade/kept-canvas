@@ -178,7 +178,7 @@ test("moving items snap into line, unless Ctrl is held", async ({ page }) => {
 
 test("notes change colour and layer", async ({ page }) => {
   await addNote(page, 500, 350, "Back");
-  await page.getByRole("button", { name: "Note colour" }).click();
+  await page.getByRole("button", { name: "Colour" }).click();
   await page.getByRole("button", { name: "Graphite" }).click();
   await page.mouse.click(1000, 650);
   await expect.poll(() => pixel(page, 600, 400)).toEqual([58, 59, 67]);

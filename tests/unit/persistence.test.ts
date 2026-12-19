@@ -2,6 +2,7 @@ import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadElements, loadWorkspace, purgeUnusedAssets, saveMedia, WorkspaceDB } from "@/lib/db";
 import { createSaver, type SaveStatus } from "@/lib/saver";
+import { DEFAULT_SETTINGS } from "@/lib/types";
 import { asset, freshDb, media, note } from "./helpers";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -144,7 +145,7 @@ describe("loading", () => {
     expect(canvases.map((c) => c.id)).toEqual(["c1", "c2"]);
     expect(current.id).toBe("c2");
     expect(elements.map((e) => e.id)).toEqual(["b"]);
-    expect(settings).toEqual({ workspaceName: "My Workspace", wheelMode: "pan", currentCanvasId: "c2" });
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, currentCanvasId: "c2" });
   });
 
   it("upgrades a workspace from before there were several canvases", async () => {

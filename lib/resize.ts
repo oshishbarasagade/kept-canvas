@@ -1,13 +1,30 @@
+import { withEnds } from "./connect";
 import { boundsOf, type Handle, MIN_SIZE, resizeRect } from "./geometry";
 import type { CanvasElement } from "./types";
 
 const MIN_FONT = 8;
 
-/** Media, text and groups scale as a whole. Only a single note changes shape freely. */
-const scales = (els: CanvasElement[]) => els.length > 1 || els[0]?.type !== "note";
+type Way = "free" | "ratio" | "width";
+
+/** How a single item can be resized. Cards only get wider, pictures keep their shape. */
+export function resizeWay(el: CanvasElement): Way {
+  if (el.type === "note" || el.type === "shape" || el.type === "frame") return "free";
+  return el.type === "audio" || el.type === "link" ? "width" : "ratio";
+}
+
+/** Cards need room for their controls. */
+const minWidth = (el: CanvasElement) => (resizeWay(el) === "width" ? 180 : MIN_SIZE);
 
 const smallestScale = (el: CanvasElement) =>
-  el.type === "text" ? MIN_FONT / el.fontSize : MIN_SIZE / Math.min(el.width, el.height);
+  el.type === "text" ? MIN_FONT / el.fontSize : MIN_SIZE / Math.max(Math.min(el.width, el.height), MIN_SIZE);
+
+/** Moves an item. Arrows carry both of their ends along. */
+export function moveElement<T extends CanvasElement>(el: T, dx: number, dy: number): T {
+  const moved = { ...el, x: el.x + dx, y: el.y + dy };
+  if (el.type !== "arrow") return moved;
+  const shift = (p: { x: number; y: number }) => ({ x: p.x + dx, y: p.y + dy });
+  return { ...moved, start: shift(el.start), end: shift(el.end) };
+}
 
 /**
  * Resizes `starts` (their state when the gesture began) by a handle movement in world units.
@@ -24,9 +41,10 @@ export function resizeElements(
   const first = starts[0];
   if (!start || !first) return [];
   const sideOnly = handle === "e" || handle === "w";
-  const keepRatio = scales(starts);
+  const single = starts.length === 1;
+  const keepRatio = !single || resizeWay(first) !== "free";
   const minScale = Math.min(1, Math.max(...starts.map(smallestScale)));
-  const box = resizeRect(start, handle, dx, dy, keepRatio, minScale);
+  const box = resizeRect(start, handle, dx, dy, keepRatio, minScale, single ? minWidth(first) : MIN_SIZE);
 
   // Content can force a size of its own. The edge opposite the handle must still not move.
   const anchored = (el: CanvasElement): CanvasElement => {
@@ -38,20 +56,26 @@ export function resizeElements(
     };
   };
 
-  if (starts.length === 1 && !keepRatio) return [anchored({ ...first, ...box })];
-  if (starts.length === 1 && first.type === "text") {
+  if (single && first.type === "text") {
     if (sideOnly) return [anchored({ ...first, ...box, autoWidth: false })];
     return [anchored({ ...first, ...box, fontSize: (first.fontSize * box.width) / start.width })];
   }
+  if (single && !keepRatio) return [anchored({ ...first, ...box })];
+  if (single && resizeWay(first) === "width") return [{ ...first, x: box.x, width: box.width }];
 
   const scale = box.width / start.width;
+  const place = (p: { x: number; y: number }) => ({
+    x: box.x + (p.x - start.x) * scale,
+    y: box.y + (p.y - start.y) * scale,
+  });
   return starts.map((el) => {
+    if (el.type === "arrow") return withEnds(el, place(el.start), place(el.end));
     const scaled = {
       ...el,
-      x: box.x + (el.x - start.x) * scale,
-      y: box.y + (el.y - start.y) * scale,
+      ...place(el),
       width: el.width * scale,
-      height: el.height * scale,
+      // Cards keep their height, their contents do not scale.
+      height: resizeWay(el) === "width" ? el.height : el.height * scale,
     };
     return fit(scaled.type === "text" ? { ...scaled, fontSize: scaled.fontSize * scale } : scaled);
   });

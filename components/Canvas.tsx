@@ -1,8 +1,14 @@
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { Layer, Stage } from "react-konva";
-import { copySelection, hasCopiedElements, pasteElements, pasteText } from "@/lib/actions";
-import { boundsOf, hitTest, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
+import { copySelection, hasCopiedElements, openLink, pasteElements, pasteText } from "@/lib/actions";
+import { seekAudio, toggleAudio } from "@/lib/audio";
+import { beginCreation, type Creation, isDrawingTool } from "@/lib/create";
+import { withContents } from "@/lib/frames";
+import { boundsOf, contains, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
+import { hitTest } from "@/lib/hit";
 import { fitText, NOTE, TEXT } from "@/lib/measure";
+import { audioHit, linkHit } from "@/lib/paint";
+import { moveElement } from "@/lib/resize";
 import {
   beginEdit,
   deleteSelection,
@@ -16,7 +22,7 @@ import {
   updateLive,
   useStore,
 } from "@/lib/store";
-import type { CanvasElement, Changes, Point, Rect, Viewport } from "@/lib/types";
+import type { CanvasElement, Point, Rect, Viewport } from "@/lib/types";
 import { addFiles } from "@/lib/workspace";
 import { ElementNodes } from "./ElementNodes";
 import { LiveMediaLayer, VideoControls } from "./LiveMedia";
@@ -26,18 +32,48 @@ import { TextEditor } from "./TextEditor";
 const DRAG_THRESHOLD = 4;
 /** Distance on screen at which a moving item snaps into line. */
 const SNAP_DISTANCE = 6;
+/** How close to a thin line a click still counts, on screen. */
+const REACH = { mouse: 6, touch: 14 };
 
 type Gesture =
   | { kind: "pan"; start: Point; viewport: Viewport }
   | { kind: "press"; start: Point; hit: CanvasElement; wasSelected: boolean }
-  | { kind: "move"; start: Point; els: CanvasElement[]; others: Rect[] }
+  | { kind: "move"; start: Point; before: CanvasElement[]; els: CanvasElement[]; others: Rect[] }
+  | { kind: "create"; creation: Creation }
   | { kind: "box"; start: Point; before: string[] }
-  | { kind: "place"; tool: "note" | "text" }
+  | { kind: "place"; tool: "note" | "text" | "link" }
   | { kind: "pinch"; distance: number; center: Point; viewport: Viewport };
 
 const isUi = (target: EventTarget) => (target as HTMLElement).closest("[data-ui]") !== null;
 
-function place(tool: "note" | "text", at: Point) {
+const hitAt = (p: Point, touch: boolean) => {
+  const { elements, viewport } = getState();
+  const reach = (touch ? REACH.touch : REACH.mouse) / viewport.zoom;
+  return hitTest(Object.values(elements), toWorld(p, viewport), reach);
+};
+
+/** The buttons drawn on audio and link cards. */
+function cardAction(el: CanvasElement, p: Point): (() => void) | null {
+  if (el.type === "link") return linkHit(el, p) ? () => void openLink(el.url) : null;
+  if (el.type !== "audio") return null;
+  const part = audioHit(el, p);
+  if (part === null) return null;
+  return () => void (part === "toggle" ? toggleAudio(el) : seekAudio(el, part));
+}
+
+/** Arrows that are moved away from the items they stick to come loose. */
+function loosen(el: CanvasElement, moving: Set<string>): CanvasElement {
+  if (el.type !== "arrow") return el;
+  const { startId, endId, ...loose } = el;
+  return {
+    ...loose,
+    ...(startId && moving.has(startId) && { startId }),
+    ...(endId && moving.has(endId) && { endId }),
+  };
+}
+
+function place(tool: "note" | "text" | "link", at: Point) {
+  if (tool === "link") return useStore.setState({ linking: { at }, tool: "select" });
   const id = crypto.randomUUID();
   const z = topZ() + 1;
   const { canvasId } = getState();
@@ -80,8 +116,11 @@ export function Canvas() {
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
   const [box, setBox] = useState<Rect | null>(null);
+  const [overButton, setOverButton] = useState(false);
   const [dropping, setDropping] = useState(false);
   const tool = useStore((s) => s.tool);
+  const erasing = useStore((s) => s.tool === "draw" && s.options.draw === "eraser");
+  const grid = useGrid();
   const isEmpty = useStore((s) => Object.keys(s.elements).length === 0);
 
   useEffect(() => {
@@ -197,14 +236,18 @@ export function Canvas() {
     };
   }, []);
 
-  function finishGesture() {
+  function finishGesture(cancelled = false) {
     const g = gesture.current;
     gesture.current = null;
+    if (g?.kind === "create") {
+      g.creation.end(cancelled);
+      useStore.setState({ moving: false });
+    }
     setPanning(false);
     setBox(null);
     if (g?.kind === "box") useStore.setState({ moving: false });
     if (g?.kind !== "move") return;
-    recordHistory(Object.fromEntries(g.els.map((el) => [el.id, el])));
+    recordHistory(Object.fromEntries(g.before.map((el) => [el.id, el])));
     useStore.setState({ moving: false, guides: [] });
   }
 
@@ -215,7 +258,7 @@ export function Canvas() {
 
   function startPinch() {
     const [a, b] = [...pointers.current.values()] as [Point, Point];
-    finishGesture();
+    finishGesture(true);
     gesture.current = {
       kind: "pinch",
       distance: Math.hypot(a.x - b.x, a.y - b.y) || 1,
@@ -234,7 +277,7 @@ export function Canvas() {
     dx += snapped.x;
     dy += snapped.y;
     updateLive(
-      Object.fromEntries(g.els.map((el) => [el.id, { ...el, x: el.x + dx, y: el.y + dy }])),
+      Object.fromEntries(g.els.map((el) => [el.id, moveElement(el, dx, dy)])),
     );
     useStore.setState({ guides: snapped.guides });
   }
@@ -273,12 +316,18 @@ export function Canvas() {
     if (event.button === 1 || (event.button === 0 && space)) return startPan(p);
     if (event.button !== 0) return;
 
-    const { elements, selection, viewport, tool: current } = getState();
-    if (current === "note" || current === "text") {
+    const { selection, viewport, tool: current } = getState();
+    if (isDrawingTool(current)) {
+      const creation = beginCreation(current, toWorld(p, viewport));
+      gesture.current = { kind: "create", creation };
+      useStore.setState({ moving: true });
+      return;
+    }
+    if (current === "note" || current === "text" || current === "link") {
       gesture.current = { kind: "place", tool: current };
       return;
     }
-    const hit = hitTest(Object.values(elements), toWorld(p, viewport));
+    const hit = hitAt(p, event.pointerType === "touch");
     if (!hit) {
       if (!event.shiftKey) select([]);
       // A finger has no wheel or space bar, so it pans. A mouse or pen draws a selection box.
@@ -301,7 +350,17 @@ export function Canvas() {
     if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, p);
     const g = gesture.current;
 
-    if (g?.kind === "pinch") {
+    if (!g) {
+      const { tool: current, viewport } = getState();
+      const over = current === "select" && event.pointerType === "mouse" ? hitAt(p, false) : null;
+      setOverButton(!!over && cardAction(over, toWorld(p, viewport)) !== null);
+    } else if (g.kind === "create") {
+      const { viewport } = getState();
+      const events = event.nativeEvent.getCoalescedEvents?.() ?? [];
+      const steps = events.length ? events : [event];
+      const points = steps.map((e) => toWorld({ x: e.clientX, y: e.clientY }, viewport));
+      g.creation.move(points, event.shiftKey);
+    } else if (g.kind === "pinch") {
       const [a, b] = [...pointers.current.values()];
       if (!a || !b) return;
       const distance = Math.hypot(a.x - b.x, a.y - b.y);
@@ -321,16 +380,18 @@ export function Canvas() {
       if (Math.hypot(p.x - g.start.x, p.y - g.start.y) < DRAG_THRESHOLD) return;
       const { elements, selection } = getState();
       if (!selection.includes(g.hit.id)) return;
-      const els = selection.flatMap((id) => elements[id] ?? []);
+      const before = withContents(selection.flatMap((id) => elements[id] ?? []), Object.values(elements));
+      const moving = new Set(before.map((el) => el.id));
       const { viewport, screen } = getState();
       const view = visibleWorld(viewport, screen);
       const move: Gesture = {
         kind: "move",
         start: g.start,
-        els,
+        before,
+        els: before.map((el) => loosen(el, moving)),
         // Aligning with something out of sight would only be confusing.
         others: Object.values(elements).filter(
-          (el) => !selection.includes(el.id) && intersects(el, view),
+          (el) => !moving.has(el.id) && el.type !== "arrow" && el.type !== "draw" && intersects(el, view),
         ),
       };
       gesture.current = move;
@@ -359,8 +420,26 @@ export function Canvas() {
       place(g.tool, toWorld({ x: event.clientX, y: event.clientY }, getState().viewport));
       return;
     }
+    const p = { x: event.clientX, y: event.clientY };
+    const { viewport, elements } = getState();
+    if (completed && (g?.kind === "box" || g?.kind === "pan") && event.button === 0 && !box && !space) {
+      // A click on the empty area of a frame selects the frame.
+      const still = Math.hypot(p.x - g.start.x, p.y - g.start.y) < DRAG_THRESHOLD;
+      const frame = Object.values(elements)
+        .filter((el) => el.type === "frame" && contains(el, toWorld(p, viewport)))
+        .sort((a, b) => b.z - a.z)[0];
+      if (still && frame) select(event.shiftKey ? [...getState().selection, frame.id] : [frame.id]);
+    }
     if (completed && g?.kind === "press" && !event.shiftKey) {
       const { id } = g.hit;
+      const { hit } = g;
+      const follow = hit.type === "link" && (event.ctrlKey || event.metaKey);
+      const action = follow ? () => openLink(hit.url) : cardAction(hit, toWorld(p, viewport));
+      if (action) {
+        select([id]);
+        action();
+        return finishGesture();
+      }
       const now = performance.now();
       const doubled = lastTap.current.id === id && now - lastTap.current.time < 400;
       lastTap.current = { id, time: now };
@@ -368,18 +447,22 @@ export function Canvas() {
       if (doubled || tappedAgain) beginEdit(id);
       if (getState().editingId !== id) select([id]);
     }
-    finishGesture();
+    finishGesture(!completed);
   }
 
   const cursor = panning
     ? "cursor-grabbing"
     : space
       ? "cursor-grab"
-      : tool === "note"
-        ? "cursor-crosshair"
-        : tool === "text"
-          ? "cursor-text"
-          : "cursor-default";
+      : tool === "text"
+        ? "cursor-text"
+        : erasing
+          ? "cursor-cell"
+          : tool === "note" || tool === "link" || isDrawingTool(tool)
+            ? "cursor-crosshair"
+            : overButton
+              ? "cursor-pointer"
+              : "cursor-default";
 
   return (
     <div
@@ -388,6 +471,7 @@ export function Canvas() {
       role="application"
       aria-label="Canvas"
       className={`fixed inset-0 touch-none overflow-hidden bg-canvas ${cursor}`}
+      style={grid}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -407,15 +491,30 @@ export function Canvas() {
       {box && (
         <div
           data-testid="box"
-          className="pointer-events-none absolute top-0 left-0 border border-white/[0.14] bg-white/[0.07]"
+          className="pointer-events-none absolute top-0 left-0 border border-mark/[0.16] bg-mark/[0.07]"
           style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, height: box.height }}
         />
       )}
       {dropping && (
-        <div className="pointer-events-none absolute inset-2 z-40 animate-fade rounded-[14px] border-[1.5px] border-dashed border-white/25 bg-white/[0.025]" />
+        <div className="pointer-events-none absolute inset-2 z-40 animate-fade rounded-[14px] border-[1.5px] border-dashed border-mark/25 bg-mark/[0.025]" />
       )}
     </div>
   );
+}
+
+/** Dots that move and grow with the canvas. Far out, only some of them are shown. */
+function useGrid(): CSSProperties | undefined {
+  const show = useStore((s) => s.settings.grid);
+  const { x, y, zoom } = useStore((s) => s.viewport);
+  if (!show) return;
+  let step = 24 * zoom;
+  while (step < 18) step *= 2;
+  const dot = "color-mix(in srgb, var(--color-mark) 17%, transparent)";
+  return {
+    backgroundImage: `radial-gradient(circle, ${dot} 1px, transparent 1.4px)`,
+    backgroundSize: `${step}px ${step}px`,
+    backgroundPosition: `${x - step / 2}px ${y - step / 2}px`,
+  };
 }
 
 /** Hairlines that show what the moving item lines up with. */
@@ -468,11 +567,11 @@ function EmptyHint() {
   return (
     <div className="pointer-events-none absolute inset-0 grid animate-fade place-items-center px-20 text-center">
       <div>
-        <p className="text-[15px] font-medium text-muted">
+        <p className="text-[calc(15px*var(--text))] font-medium text-mark/60">
           <span className="pointer-coarse:hidden">Drop images or videos anywhere</span>
           <span className="hidden pointer-coarse:inline">Add a note, image or video</span>
         </p>
-        <p className="mt-1.5 text-faint">Everything stays on this device.</p>
+        <p className="mt-1.5 text-mark/45">Everything stays on this device.</p>
       </div>
     </div>
   );

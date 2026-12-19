@@ -4,7 +4,18 @@ import { Dialog } from "./Dialog";
 const mod = isApple ? "⌘" : "Ctrl";
 
 const GROUPS: [string, [string, string][]][] = [
-  ["Add", [["Note", "N"], ["Text", "T"], ["Image", "I"], ["Video", "M"], ["Edit text", "Enter"]]],
+  [
+    "Tools",
+    [
+      ["Select", "V"],
+      ["Note, text", "N  T"],
+      ["Image, video, audio", "I  M  U"],
+      ["Shape, arrow", "R  A"],
+      ["Draw, frame", "D  F"],
+      ["Link, screenshot", "L  S"],
+      ["Edit text", "Enter"],
+    ],
+  ],
   [
     "Edit",
     [
@@ -40,16 +51,16 @@ const GROUPS: [string, [string, string][]][] = [
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog label="Keyboard shortcuts" onClose={onClose} className="m-auto w-[560px] p-6">
-      <h2 className="text-[15px] font-semibold tracking-[-0.01em]">Keyboard shortcuts</h2>
+      <h2 className="text-[calc(15px*var(--text))] font-semibold tracking-[-0.01em]">Keyboard shortcuts</h2>
       <div className="mt-4 grid gap-x-10 gap-y-5 sm:grid-cols-2">
         {GROUPS.map(([title, rows]) => (
           <section key={title}>
-            <h3 className="mb-1.5 text-[11.5px] font-medium text-muted">{title}</h3>
+            <h3 className="mb-1.5 text-[calc(11.5px*var(--text))] font-medium text-muted">{title}</h3>
             <dl>
               {rows.map(([label, keys]) => (
                 <div key={label} className="flex h-7 items-center justify-between gap-4">
                   <dt>{label}</dt>
-                  <dd className="text-[12px] whitespace-pre text-muted">{keys}</dd>
+                  <dd className="text-[calc(12px*var(--text))] whitespace-pre text-muted">{keys}</dd>
                 </div>
               ))}
             </dl>

@@ -26,7 +26,7 @@ export function ZoomControl() {
       <button
         type="button"
         aria-label="Reset zoom to 100%"
-        className="has-tip relative h-7 w-[52px] rounded-[7px] text-center text-[11.5px] font-medium text-muted tabular-nums transition-colors hover:text-ink"
+        className="has-tip relative h-7 w-[52px] rounded-[7px] text-center text-[calc(11.5px*var(--text))] font-medium text-muted tabular-nums transition-colors hover:text-ink"
         onMouseDown={keepFocus}
         onClick={resetZoom}
       >

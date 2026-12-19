@@ -15,12 +15,12 @@ export function WorkspaceMenu() {
       label="Workspace and canvases"
       align="left"
       width={272}
-      className="flex h-8 max-w-full items-center rounded-[8px] px-2.5 text-[13px] transition-colors hover:bg-hover aria-expanded:bg-hover"
+      className="flex h-[var(--row)] max-w-full items-center rounded-[8px] px-2.5 text-[calc(13px*var(--text))] transition-colors hover:bg-hover aria-expanded:bg-hover"
       trigger={
         <>
           <span className="max-w-[30vw] truncate font-semibold max-[480px]:hidden">{workspaceName}</span>
           <ChevronDown size={13} strokeWidth={2} className="mt-px ml-1.5 shrink-0 text-faint max-[480px]:hidden" />
-          <span className="mx-3.5 h-3.5 w-px shrink-0 bg-white/10 max-[480px]:hidden" />
+          <span className="mx-3.5 h-3.5 w-px shrink-0 bg-tint/10 max-[480px]:hidden" />
           <span data-testid="canvas-name" className="truncate font-medium text-ink/85">
             {canvasName}
           </span>
@@ -42,7 +42,7 @@ function Panel({ close }: { close: () => void }) {
   return (
     <>
       <label className="block border-b border-line p-3">
-        <span className="mb-1.5 block px-0.5 text-[11.5px] font-medium text-muted">Workspace</span>
+        <span className="mb-1.5 block px-0.5 text-[calc(11.5px*var(--text))] font-medium text-muted">Workspace</span>
         <NameField
           value={workspaceName}
           fallback={DEFAULT_SETTINGS.workspaceName}
@@ -50,7 +50,7 @@ function Panel({ close }: { close: () => void }) {
         />
       </label>
       <div className="p-1.5">
-        <h2 className="px-2 pt-1.5 pb-1 text-[11.5px] font-medium text-muted">Canvases</h2>
+        <h2 className="px-2 pt-1.5 pb-1 text-[calc(11.5px*var(--text))] font-medium text-muted">Canvases</h2>
         <ul className="max-h-[min(320px,45vh)] overflow-y-auto">
           {canvases.map((canvas) => (
             <li key={canvas.id}>
@@ -92,7 +92,7 @@ function Panel({ close }: { close: () => void }) {
             close();
             void createCanvas();
           }}
-          className="mt-0.5 flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:-outline-offset-2"
+          className="mt-0.5 flex h-[var(--row)] w-full items-center gap-2 rounded-[8px] px-2 text-left text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:-outline-offset-2"
         >
           <Plus size={14} strokeWidth={1.8} />
           New canvas
@@ -114,11 +114,11 @@ function Row(p: {
   const current = useStore((s) => s.canvasId === p.canvas.id);
   const { name } = p.canvas;
   const action =
-    "grid h-6 min-w-6 shrink-0 place-items-center rounded-[6px] text-muted transition-opacity hover:bg-white/10 hover:text-ink focus-visible:opacity-100 pointer-coarse:opacity-100";
+    "grid h-6 min-w-6 shrink-0 place-items-center rounded-[6px] text-muted transition-opacity hover:bg-tint/10 hover:text-ink focus-visible:opacity-100 pointer-coarse:opacity-100";
   return (
     <div
       onMouseLeave={p.onLeave}
-      className="group flex h-8 items-center gap-0.5 rounded-[8px] pr-1 transition-colors hover:bg-hover"
+      className="group flex h-[var(--row)] items-center gap-0.5 rounded-[8px] pr-1 transition-colors hover:bg-hover"
     >
       <button
         type="button"
@@ -146,7 +146,7 @@ function Row(p: {
           onClick={p.onDelete}
           className={
             p.confirming
-              ? "h-6 shrink-0 rounded-[6px] bg-bad/15 px-2 text-[11.5px] font-medium text-bad hover:bg-bad/25"
+              ? "h-6 shrink-0 rounded-[6px] bg-bad/15 px-2 text-[calc(11.5px*var(--text))] font-medium text-bad hover:bg-bad/25"
               : `${action} opacity-0 group-hover:opacity-100`
           }
         >

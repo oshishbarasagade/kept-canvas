@@ -3,6 +3,9 @@ import type { Asset, AssetKind, Size } from "./types";
 export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif";
 export const VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov";
 
+export const AUDIO_ACCEPT =
+  "audio/*,.mp3,.wav,.m4a,.ogg,.oga,.opus,.flac,.weba";
+
 export const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -11,6 +14,12 @@ export const EXTENSIONS: Record<string, string> = {
   "video/mp4": "mp4",
   "video/quicktime": "mov",
   "video/webm": "webm",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/mp4": "m4a",
+  "audio/ogg": "ogg",
+  "audio/flac": "flac",
+  "audio/webm": "weba",
 };
 
 export type Sniffed = { kind: AssetKind; mime: string; animated: boolean };
@@ -20,6 +29,7 @@ export async function sniff(blob: Blob): Promise<Sniffed | null> {
   const b = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
   const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
   const image = (mime: string, animated = false): Sniffed => ({ kind: "image", mime, animated });
+  const audio = (mime: string): Sniffed => ({ kind: "audio", mime, animated: false });
   const video = (mime: string): Sniffed => ({ kind: "video", mime, animated: false });
 
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return image("image/jpeg");
@@ -31,8 +41,16 @@ export async function sniff(blob: Blob): Promise<Sniffed | null> {
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return video("video/webm");
   if (ascii(4, 8) === "ftyp") {
     const brand = ascii(8, 12);
+    if (/^M4[AB] $/.test(brand)) return audio("audio/mp4");
     if (/^(avif|avis|heic|heix|hevc|mif1|msf1)$/.test(brand)) return null;
     return video(brand === "qt  " ? "video/quicktime" : "video/mp4");
+  }
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE") return audio("audio/wav");
+  if (ascii(0, 4) === "OggS") return audio("audio/ogg");
+  if (ascii(0, 4) === "fLaC") return audio("audio/flac");
+  // MP3: either a tag in front, or directly the start of a sound frame.
+  if (ascii(0, 3) === "ID3" || (b[0] === 0xff && ((b[1] ?? 0) & 0xe6) === 0xe2)) {
+    return audio("audio/mpeg");
   }
   return null;
 }
@@ -49,7 +67,13 @@ function imageSize(url: string): Promise<Size> {
   });
 }
 
-function videoSize(url: string): Promise<Size> {
+/** Size of the player card. */
+export const AUDIO: Size = { width: 300, height: 72 };
+
+type Probe = Size & { duration: number };
+
+/** Opens a video or sound file. Sound has no size. */
+function probe(url: string): Promise<Probe> {
   return new Promise((resolve, reject) => {
     const video = document.createElement("video");
     const done = (act: () => void) => {
@@ -63,38 +87,47 @@ function videoSize(url: string): Promise<Size> {
     video.preload = "metadata";
     video.muted = true;
     video.onloadedmetadata = () =>
-      done(() => resolve({ width: video.videoWidth, height: video.videoHeight }));
+      done(() => {
+        const duration = Number.isFinite(video.duration) ? video.duration : 0;
+        resolve({ width: video.videoWidth, height: video.videoHeight, duration });
+      });
     video.onerror = () => done(() => reject(new Error("decode")));
     video.src = url;
   });
 }
 
 /** Validates a file and turns it into a storable asset. */
-export async function readMedia(file: File): Promise<{ asset: Asset; animated: boolean }> {
+export async function readMedia(file: File): Promise<{ asset: Asset; animated: boolean; duration: number }> {
   const found = await sniff(file).catch(() => {
     throw new MediaError(`“${file.name}” could not be read.`);
   });
   if (!found) {
-    throw new MediaError(`“${file.name}” isn’t supported. Use JPG, PNG, WebP, GIF, MP4 or WebM.`);
+    throw new MediaError(`“${file.name}” isn’t supported. Use images, videos or audio files.`);
   }
   const url = URL.createObjectURL(file);
   try {
-    const size = await (found.kind === "image" ? imageSize(url) : videoSize(url));
-    if (!size.width || !size.height) throw new Error("empty");
+    const { duration, ...size } =
+      found.kind === "image" ? { ...(await imageSize(url)), duration: 0 } : await probe(url);
+    // MP4 and WebM files can hold just sound.
+    const silentPicture = !size.width || !size.height;
+    const isAudio = found.kind === "audio" || (found.kind === "video" && silentPicture);
+    if (silentPicture && !isAudio) throw new Error("empty");
+    const kind = isAudio ? "audio" : found.kind;
+    const mime = isAudio ? found.mime.replace("video/quicktime", "video/mp4").replace("video/", "audio/") : found.mime;
     const asset: Asset = {
       id: crypto.randomUUID(),
-      kind: found.kind,
-      name: file.name || `Pasted ${found.kind}`,
-      mime: found.mime,
+      kind,
+      name: file.name || `Pasted ${kind}`,
+      mime,
       size: file.size,
-      ...size,
-      blob: file.slice(0, file.size, found.mime),
+      ...(isAudio ? AUDIO : size),
+      blob: file.slice(0, file.size, mime),
     };
-    return { asset, animated: found.animated };
+    return { asset, animated: found.animated, duration };
   } catch {
     throw new MediaError(
-      found.kind === "video"
-        ? `“${file.name}” uses a video codec this browser can’t play.`
+      found.kind !== "image"
+        ? `“${file.name}” uses a codec this browser can’t play.`
         : `“${file.name}” is damaged and can’t be opened.`,
     );
   } finally {

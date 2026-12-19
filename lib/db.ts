@@ -6,7 +6,7 @@ import {
   DEFAULT_CANVAS_NAME,
   DEFAULT_SETTINGS,
   FIRST_CANVAS_ID,
-  isMedia,
+  hasAsset,
   type Settings,
   START_VIEW,
   type Viewport,
@@ -108,7 +108,7 @@ export async function purgeUnusedAssets(database: WorkspaceDB): Promise<number> 
   return database.transaction("rw", database.assets, database.elements, async () => {
     const used = new Set<string>();
     await database.elements.each((el) => {
-      if (isMedia(el)) used.add(el.assetId);
+      if (hasAsset(el)) used.add(el.assetId);
     });
     const ids = await database.assets.toCollection().primaryKeys();
     const unused = ids.filter((id) => !used.has(id));

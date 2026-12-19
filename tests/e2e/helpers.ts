@@ -4,7 +4,7 @@ import { expect, type Page, test as base } from "@playwright/test";
 
 const TYPES: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif",
-  webm: "video/webm", mp4: "video/mp4", txt: "text/plain",
+  webm: "video/webm", mp4: "video/mp4", wav: "audio/wav", txt: "text/plain",
 };
 
 export const fixture = (name: string) => `tests/e2e/fixtures/${name}`;

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { contains, intersects, toScreen, visibleWorld } from "@/lib/geometry";
 import { managePlayback, startVideo, toggleVideo } from "@/lib/playback";
 import { getState, useStore } from "@/lib/store";
-import { COLORS, RADIUS } from "@/lib/style";
+import { RADIUS, TILE, TILE_TEXT } from "@/lib/style";
 import type { CanvasElement } from "@/lib/types";
 import { isLive, useIsNear } from "./ElementNodes";
 
@@ -50,7 +50,8 @@ const LiveMedia = memo(function LiveMedia({ id }: { id: string }) {
         height: el.height,
         zIndex: el.z,
         borderRadius: RADIUS,
-        background: COLORS.tile,
+        background: TILE,
+        color: TILE_TEXT,
       }}
     >
       <LiveSource id={id} assetId={el.assetId} type={el.type} />
@@ -63,7 +64,7 @@ function LiveSource(p: { id: string; assetId: string; type: "image" | "video" })
   const [broken, setBroken] = useState(false);
   if (missing || broken) {
     return (
-      <div className="grid h-full place-items-center text-[13px] text-faint">
+      <div className="grid h-full place-items-center text-[calc(13px*var(--text))]">
         {p.type === "video" ? "Video" : "Image"} unavailable
       </div>
     );
@@ -204,7 +205,7 @@ function ControlButton(p: {
       onClick={p.onClick}
       className={`pointer-events-auto grid place-items-center rounded-full transition-colors duration-150 ${
         p.active
-          ? "bg-ink text-canvas hover:bg-white"
+          ? "bg-[#ecebe7] text-[#202127] hover:bg-white"
           : "bg-black/45 text-white/85 hover:bg-black/70 hover:text-white"
       }`}
       style={{ width: BUTTON, height: BUTTON }}

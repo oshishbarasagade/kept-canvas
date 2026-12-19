@@ -1,14 +1,9 @@
-import type { NoteColor, NoteElement } from "./types";
+import type { Appearance, ColoredElement, NoteColor, NoteElement } from "./types";
 
 /** Looks of canvas items, shared by the screen, the text editor and image export. */
 export const RADIUS = 6;
-
-export const COLORS = {
-  canvas: "#202127",
-  ink: "#ecebe7",
-  tile: "#2b2c32",
-  faint: "#8b8a8e",
-};
+export const TILE = "#2b2c32";
+export const TILE_TEXT = "#9a999d";
 
 export const PAPER: Record<NoteColor, { label: string; fill: string; ink: string }> = {
   paper: { label: "Paper", fill: "#efeee9", ink: "#26272c" },
@@ -19,4 +14,98 @@ export const PAPER: Record<NoteColor, { label: string; fill: string; ink: string
   graphite: { label: "Graphite", fill: "#3a3b43", ink: "#ecebe7" },
 };
 
-export const paperOf = (note: NoteElement) => PAPER[note.color ?? "paper"];
+/** Line colours, readable on dark and on light canvases. The first one follows the canvas. */
+const LINES: Record<Exclude<NoteColor, "paper">, string> = {
+  sand: "#cfa54b",
+  rose: "#d8806f",
+  sage: "#74a66d",
+  sky: "#659cc6",
+  graphite: "#7d7e88",
+};
+
+export const FONT_LIST: Record<Appearance["font"], { label: string; family: string | null }> = {
+  inter: { label: "Inter", family: "Inter" },
+  geist: { label: "Geist", family: "Geist" },
+  "dm-sans": { label: "DM Sans", family: "DM Sans" },
+  roboto: { label: "Roboto", family: "Roboto" },
+  jakarta: { label: "Plus Jakarta Sans", family: "Plus Jakarta Sans" },
+  system: { label: "System Default", family: null },
+};
+
+const SYSTEM_FONTS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+export const fontStack = (font: Appearance["font"]) => {
+  const { family } = FONT_LIST[font];
+  return family ? `'${family}', ${SYSTEM_FONTS}` : SYSTEM_FONTS;
+};
+
+const NOTE_SIZES: Record<Appearance["fontSize"], number> = { small: 13, medium: 15, large: 18 };
+
+export const BACKGROUNDS = { dark: "#202127", light: "#f2f1ed" };
+
+export const backgroundOf = (background: string) =>
+  BACKGROUNDS[background as keyof typeof BACKGROUNDS] ?? background;
+
+export function isLightColor(hex: string) {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  return (r * 299 + g * 587 + b * 114) / 1000 > 140;
+}
+
+/** Everything about the appearance that changes how items are drawn. */
+export type Look = {
+  font: string;
+  noteSize: number;
+  background: string;
+  ink: string;
+  muted: string;
+  card: string;
+  cardLine: string;
+  area: string;
+  areaLine: string;
+};
+
+const ON_DARK = {
+  ink: "#ecebe7",
+  muted: "#a3a29f",
+  card: "#2d2e35",
+  cardLine: "rgba(255,255,255,0.09)",
+  area: "rgba(255,255,255,0.028)",
+  areaLine: "rgba(255,255,255,0.16)",
+};
+const ON_LIGHT = {
+  ink: "#26272c",
+  muted: "#6b6a6e",
+  card: "#ffffff",
+  cardLine: "rgba(0,0,0,0.1)",
+  area: "rgba(0,0,0,0.025)",
+  areaLine: "rgba(0,0,0,0.18)",
+};
+
+/** `font` is the loaded one, which can lag behind the setting for a moment. */
+export function lookOf(settings: Pick<Appearance, "fontSize" | "background">, font: Appearance["font"]): Look {
+  const background = backgroundOf(settings.background);
+  return {
+    font: fontStack(font),
+    noteSize: NOTE_SIZES[settings.fontSize],
+    background,
+    ...(isLightColor(background) ? ON_LIGHT : ON_DARK),
+  };
+}
+
+/** On light canvases, plain paper would disappear. There it is white with a fine outline. */
+export function paperOf(note: NoteElement, look: Look) {
+  const { fill, ink } = PAPER[note.color ?? "paper"];
+  const light = look.ink === ON_LIGHT.ink;
+  return {
+    fill: light && (note.color ?? "paper") === "paper" ? "#ffffff" : fill,
+    ink,
+    line: light ? look.cardLine : undefined,
+  };
+}
+
+export const lineColor = (color: NoteColor | undefined, look: Look) =>
+  color && color !== "paper" ? LINES[color] : look.ink;
+
+/** Colour of a swatch for the given item. */
+export const swatchOf = (el: ColoredElement, color: NoteColor, look: Look) =>
+  el.type === "note" ? PAPER[color].fill : lineColor(color, look);

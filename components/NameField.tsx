@@ -29,7 +29,7 @@ export function NameField(p: {
         setDraft(p.value);
         p.onDone?.();
       }}
-      className="h-8 w-full rounded-[8px] bg-black/20 px-2.5 text-[13px] ring-1 ring-white/[0.07] transition-shadow outline-none ring-inset select-text focus:ring-white/30"
+      className="h-8 w-full rounded-[8px] bg-well px-2.5 text-[calc(13px*var(--text))] ring-1 ring-tint/[0.07] transition-shadow outline-none ring-inset select-text focus:ring-tint/30"
     />
   );
 }

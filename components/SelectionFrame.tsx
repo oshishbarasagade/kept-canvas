@@ -1,10 +1,11 @@
 import { type PointerEvent, type ReactNode, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { boundsOf, type Handle, toScreen } from "@/lib/geometry";
+import { connectTarget, withEnds } from "@/lib/connect";
+import { boundsOf, type Handle, toScreen, toWorld } from "@/lib/geometry";
 import { fit } from "@/lib/measure";
-import { resizeElements } from "@/lib/resize";
+import { resizeElements, resizeWay } from "@/lib/resize";
 import { getState, recordHistory, updateLive, useStore } from "@/lib/store";
-import type { CanvasElement, Rect } from "@/lib/types";
+import type { ArrowElement, CanvasElement, Rect } from "@/lib/types";
 import { SelectionBar } from "./SelectionBar";
 
 const HANDLES: Record<Handle, string> = {
@@ -25,29 +26,53 @@ export function SelectionFrame() {
   const editing = useStore((s) => s.editingId !== null);
   const moving = useStore((s) => s.moving);
 
+  const target = useStore((s) => (s.targetId ? s.elements[s.targetId] : undefined));
+
   const world = boundsOf(els);
-  if (!world) return null;
+  if (!world && !target) return null;
 
   const onScreen = (r: Rect): Rect => ({
     ...toScreen(r, viewport),
     width: r.width * viewport.zoom,
     height: r.height * viewport.zoom,
   });
+  // Shows what an arrow would stick to.
+  const targetOutline = target && (
+    <Outline
+      rect={onScreen(target)}
+      testId="target"
+      className="rounded-[8px] border-[1.5px] border-guide"
+    />
+  );
+  if (!world) return targetOutline;
   const frame = onScreen(world);
   const single = els.length === 1 ? els[0] : undefined;
+  const way = single && resizeWay(single);
   const hasText = single?.type === "text" || single?.type === "note";
-  const handles = hasText && frame.height >= 48 ? [...CORNERS, "e" as const, "w" as const] : CORNERS;
+  const sides: Handle[] = way === "width" || (hasText && frame.height >= 48) ? ["e", "w"] : [];
+  const handles = way === "width" ? sides : [...CORNERS, ...sides];
+
+  if (single?.type === "arrow") {
+    return (
+      <>
+        {targetOutline}
+        <ArrowEnd arrow={single} end="start" />
+        <ArrowEnd arrow={single} end="end" />
+        {!moving && <SelectionBar key={single.id} els={els} frame={frame} />}
+      </>
+    );
+  }
 
   return (
     <>
       {!single &&
         els.map((el) => (
-          <Outline key={el.id} rect={onScreen(el)} className="rounded-[8px] border border-white/40" />
+          <Outline key={el.id} rect={onScreen(el)} className="rounded-[8px] border border-mark/40" />
         ))}
       <Outline
         rect={frame}
         testId="selection"
-        className={`rounded-[8px] border-ink ${single ? "border-[1.5px]" : "border"}`}
+        className={`rounded-[8px] border-mark ${single ? "border-[1.5px]" : "border"}`}
       >
         {!editing && handles.map((h) => <ResizeHandle key={h} handle={h} els={els} />)}
       </Outline>
@@ -116,10 +141,61 @@ function ResizeHandle({ handle, els }: { handle: Handle; els: CanvasElement[] })
       onPointerCancel={onPointerUp}
     >
       <div
-        className={`bg-ink ring-1 ring-black/30 transition-transform duration-100 group-hover:scale-125 ${
+        className={`bg-mark ring-1 ring-black/30 transition-transform duration-100 group-hover:scale-125 ${
           isSide ? "h-3.5 w-[5px] rounded-full" : "size-[9px] rounded-full"
         }`}
       />
+    </div>
+  );
+}
+
+/** Handle at one end of an arrow. Let go over an item, the arrow sticks to it. */
+function ArrowEnd({ arrow, end }: { arrow: ArrowElement; end: "start" | "end" }) {
+  const viewport = useStore((s) => s.viewport);
+  const before = useRef<ArrowElement | null>(null);
+  const p = toScreen(arrow[end], viewport);
+
+  function onPointerMove(event: PointerEvent) {
+    if (!before.current) return;
+    const { elements, viewport: view } = getState();
+    const at = toWorld({ x: event.clientX, y: event.clientY }, view);
+    const otherId = end === "start" ? arrow.endId : arrow.startId;
+    const hit = connectTarget(Object.values(elements), at);
+    const target = hit && hit.id !== otherId ? hit.id : undefined;
+    const key = end === "start" ? "startId" : "endId";
+    const next = { ...arrow };
+    delete next[key];
+    if (target) next[key] = target;
+    const ends = end === "start" ? ([at, arrow.end] as const) : ([arrow.start, at] as const);
+    updateLive({ [arrow.id]: withEnds(next, ...ends) });
+    useStore.setState({ targetId: target ?? null });
+  }
+
+  function onPointerUp() {
+    if (!before.current) return;
+    recordHistory({ [arrow.id]: before.current });
+    before.current = null;
+    useStore.setState({ moving: false, targetId: null });
+  }
+
+  return (
+    <div
+      data-ui
+      data-testid={`arrow-${end}`}
+      className="group absolute -top-3 -left-3 grid size-6 cursor-move touch-none place-items-center pointer-coarse:-top-[18px] pointer-coarse:-left-[18px] pointer-coarse:size-9"
+      style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        before.current = arrow;
+        useStore.setState({ moving: true });
+      }}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <div className="size-[11px] rounded-full bg-mark ring-2 ring-canvas transition-transform duration-100 group-hover:scale-125" />
     </div>
   );
 }

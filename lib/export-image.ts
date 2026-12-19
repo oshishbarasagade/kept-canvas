@@ -1,8 +1,10 @@
 import Konva from "konva";
 import { db } from "./db";
 import { boundsOf } from "./geometry";
-import { FONT, LINE_HEIGHT, NOTE } from "./measure";
-import { COLORS, paperOf, RADIUS } from "./style";
+import { FRAME_TITLE } from "./hit";
+import { currentLook } from "./measure";
+import { paint } from "./paint";
+import { paperOf, RADIUS, TILE } from "./style";
 import { type CanvasElement, isMedia, type MediaElement } from "./types";
 
 const PADDING = 48;
@@ -66,7 +68,13 @@ async function picture(el: MediaElement, scale: number): Promise<ImageBitmap> {
 
 /** Draws items into a PNG. Videos and animations appear as a still frame. */
 export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
-  const content = boundsOf(elements);
+  const look = currentLook();
+  // The title of a frame sits above its box.
+  const content = boundsOf(
+    elements.map((el) =>
+      el.type === "frame" ? { ...el, y: el.y - FRAME_TITLE, height: el.height + FRAME_TITLE } : el,
+    ),
+  );
   if (!content) throw new Error("There is nothing to export yet.");
   const width = content.width + PADDING * 2;
   const height = content.height + PADDING * 2;
@@ -82,8 +90,7 @@ export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
   const bitmaps: ImageBitmap[] = [];
   try {
     const background = { x: content.x - PADDING, y: content.y - PADDING, width, height };
-    layer.add(new Konva.Rect({ ...background, fill: COLORS.canvas }));
-    const font = { fontFamily: FONT, lineHeight: LINE_HEIGHT };
+    layer.add(new Konva.Rect({ ...background, fill: look.background }));
 
     for (const el of [...elements].sort((a, b) => a.z - b.z)) {
       const box = { x: el.x, y: el.y, width: el.width, height: el.height };
@@ -93,26 +100,17 @@ export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
           bitmaps.push(image);
           layer.add(new Konva.Image({ ...box, image, cornerRadius: RADIUS }));
         } catch {
-          layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: COLORS.tile }));
+          layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: TILE }));
         }
-      } else if (el.type === "note") {
-        const paper = paperOf(el);
-        layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: paper.fill }));
-        layer.add(
-          new Konva.Text({
-            ...font,
-            x: el.x + NOTE.padding,
-            y: el.y + NOTE.padding,
-            width: Math.max(el.width - NOTE.padding * 2, 1),
-            text: el.text,
-            fill: paper.ink,
-            fontSize: NOTE.fontSize,
-          }),
-        );
       } else {
-        const wrap = el.autoWidth ? "none" : "word";
-        const text = { text: el.text, fill: COLORS.ink, fontSize: el.fontSize, wrap };
-        layer.add(new Konva.Text({ ...font, ...text, x: el.x, y: el.y, width: el.width }));
+        if (el.type === "note" && !el.text) {
+          // Without the hint that invites to write.
+          layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: paperOf(el, look).fill }));
+          continue;
+        }
+        for (const { kind, ...config } of paint(el, look)) {
+          layer.add(new Konva[kind](config as never) as Konva.Shape);
+        }
       }
     }
     layer.draw();

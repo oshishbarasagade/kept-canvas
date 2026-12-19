@@ -32,9 +32,53 @@ export type MediaElement = ElementBase & {
   animated?: boolean;
 };
 
-export type CanvasElement = NoteElement | TextElement | MediaElement;
+export type AudioElement = ElementBase & {
+  type: "audio";
+  assetId: string;
+  name: string;
+  /** Seconds, or 0 if the file does not say. */
+  duration: number;
+};
 
-export type AssetKind = "image" | "video";
+export const SHAPES = ["rect", "rounded", "ellipse"] as const;
+export type ShapeKind = (typeof SHAPES)[number];
+export type ShapeElement = ElementBase & { type: "shape"; kind: ShapeKind; color?: NoteColor };
+
+/** The box is the area between both ends. `startId` and `endId` are the items they stick to. */
+export type ArrowElement = ElementBase & {
+  type: "arrow";
+  start: Point;
+  end: Point;
+  startId?: string;
+  endId?: string;
+  /** A plain line has no head. */
+  head: boolean;
+  color?: NoteColor;
+};
+
+export type DrawElement = ElementBase & {
+  type: "draw";
+  /** x and y in turn, as fractions of the box, so that resizing never changes them. */
+  points: number[];
+  stroke: number;
+  color?: NoteColor;
+};
+
+export type FrameElement = ElementBase & { type: "frame"; title: string };
+export type LinkElement = ElementBase & { type: "link"; url: string; title: string };
+
+export type CanvasElement =
+  | NoteElement
+  | TextElement
+  | MediaElement
+  | AudioElement
+  | ShapeElement
+  | ArrowElement
+  | DrawElement
+  | FrameElement
+  | LinkElement;
+
+export type AssetKind = "image" | "video" | "audio";
 
 export type AssetMeta = Size & {
   id: string;
@@ -56,7 +100,31 @@ export const START_VIEW: Viewport = { x: 0, y: 0, zoom: 1 };
 /** Id given to the only canvas of workspaces and backups from before there were several. */
 export const FIRST_CANVAS_ID = "main";
 
-export type Settings = {
+export const FONTS = ["inter", "geist", "dm-sans", "roboto", "jakarta", "system"] as const;
+export const FONT_SIZES = ["small", "medium", "large"] as const;
+export const THEMES = ["dark", "light", "system"] as const;
+export const DENSITIES = ["compact", "comfortable"] as const;
+
+export type Appearance = {
+  font: (typeof FONTS)[number];
+  fontSize: (typeof FONT_SIZES)[number];
+  theme: (typeof THEMES)[number];
+  /** "dark", "light" or a colour such as "#334455". */
+  background: string;
+  grid: boolean;
+  density: (typeof DENSITIES)[number];
+};
+
+export const DEFAULT_APPEARANCE: Appearance = {
+  font: "inter",
+  fontSize: "medium",
+  theme: "dark",
+  background: "dark",
+  grid: false,
+  density: "comfortable",
+};
+
+export type Settings = Appearance & {
   workspaceName: string;
   wheelMode: WheelMode;
   currentCanvasId: string;
@@ -65,6 +133,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   workspaceName: "My Workspace",
   wheelMode: "pan",
+  ...DEFAULT_APPEARANCE,
   currentCanvasId: "",
 };
 
@@ -73,3 +142,19 @@ export type Changes = Record<string, CanvasElement | null>;
 
 export const isMedia = (el: CanvasElement): el is MediaElement =>
   el.type === "image" || el.type === "video";
+
+/** Items that show a stored file. */
+export const hasAsset = (el: CanvasElement): el is MediaElement | AudioElement =>
+  isMedia(el) || el.type === "audio";
+
+export type ColoredElement = NoteElement | ShapeElement | ArrowElement | DrawElement;
+export const isColored = (el: CanvasElement): el is ColoredElement =>
+  el.type === "note" || el.type === "shape" || el.type === "arrow" || el.type === "draw";
+
+/** Words by which an item can be found and copied. */
+export function textOf(el: CanvasElement): string {
+  if (el.type === "note" || el.type === "text") return el.text;
+  if (el.type === "frame") return el.title;
+  if (el.type === "link") return el.title ? `${el.title} ${el.url}` : el.url;
+  return el.type === "audio" ? el.name : "";
+}

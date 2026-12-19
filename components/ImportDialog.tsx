@@ -65,7 +65,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
       onClose={() => !importing && onClose()}
       className="m-auto w-[380px] p-5"
     >
-      <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+      <h2 className="text-[calc(15px*var(--text))] font-semibold tracking-[-0.01em]">
         {error ? "Import didn’t work" : isFolder ? `“${source.handle.name}” already has a workspace` : "Import Backup"}
       </h2>
       <p aria-live="polite" className="mt-1.5 leading-5 text-muted">
@@ -100,7 +100,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
           type="button"
           disabled={importing}
           onClick={onClose}
-          className="h-8 rounded-[9px] bg-white/[0.08] px-3.5 font-medium transition-colors hover:bg-white/[0.14] disabled:opacity-40"
+          className="h-8 rounded-[9px] bg-tint/[0.08] px-3.5 font-medium transition-colors hover:bg-tint/[0.14] disabled:opacity-40"
         >
           {error && !busy ? "Close" : "Cancel"}
         </button>
@@ -115,10 +115,10 @@ function Choice(p: { title: string; text: string; disabled: boolean; onClick: ()
       type="button"
       disabled={p.disabled}
       onClick={p.onClick}
-      className="rounded-[12px] bg-white/[0.04] px-3.5 py-3 text-left ring-1 ring-white/[0.07] transition-colors ring-inset hover:bg-white/[0.08] disabled:opacity-50"
+      className="rounded-[12px] bg-tint/[0.04] px-3.5 py-3 text-left ring-1 ring-tint/[0.07] transition-colors ring-inset hover:bg-tint/[0.08] disabled:opacity-50"
     >
       <span className="block font-medium">{p.title}</span>
-      <span className="mt-0.5 block text-[12px] leading-[17px] text-muted">{p.text}</span>
+      <span className="mt-0.5 block text-[calc(12px*var(--text))] leading-[17px] text-muted">{p.text}</span>
     </button>
   );
 }

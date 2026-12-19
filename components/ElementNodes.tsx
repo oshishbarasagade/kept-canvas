@@ -1,11 +1,12 @@
-import { memo, useEffect, useState } from "react";
-import { Group, Image as KonvaImage, Rect, Text } from "react-konva";
+import { type ComponentType, memo, useEffect, useState } from "react";
+import { Ellipse, Image as KonvaImage, Line, Path, Rect, Text } from "react-konva";
 import { db } from "@/lib/db";
 import { intersects, visibleWorld } from "@/lib/geometry";
-import { FONT, LINE_HEIGHT, NOTE } from "@/lib/measure";
+import { paint } from "@/lib/paint";
 import { useStore } from "@/lib/store";
-import { COLORS, paperOf, RADIUS } from "@/lib/style";
-import type { CanvasElement, MediaElement, NoteElement, TextElement } from "@/lib/types";
+import { fontStack, RADIUS, TILE, TILE_TEXT } from "@/lib/style";
+import { type CanvasElement, isMedia, type MediaElement } from "@/lib/types";
+import { useLook } from "./useLook";
 
 /** Larger images are drawn from a copy of this size until they are shown bigger. */
 const PREVIEW_SIZE = 2048;
@@ -48,10 +49,8 @@ const ElementNode = memo(function ElementNode({ id }: { id: string }) {
   const near = useIsNear(id);
   const editing = useStore((s) => s.editingId === id);
   if (!el || !near) return null;
-  if (el.type === "note") return <NoteNode el={el} editing={editing} />;
-  if (el.type === "text") return editing ? null : <TextNode el={el} />;
-  if (isLive(el)) return <Opening el={el} />;
-  return <ImageNode el={el} />;
+  if (isMedia(el)) return isLive(el) ? <Opening el={el} /> : <ImageNode el={el} />;
+  return <Painted el={el} editing={editing} />;
 });
 
 /**
@@ -81,44 +80,25 @@ const Edge = ({ el }: { el: CanvasElement }) => (
     width={el.width}
     height={el.height}
     cornerRadius={RADIUS}
-    stroke="rgba(255,255,255,0.07)"
+    stroke="rgba(128,128,128,0.16)"
     strokeWidth={1}
     strokeScaleEnabled={false}
   />
 );
 
-const NoteNode = ({ el, editing }: { el: NoteElement; editing: boolean }) => (
-  <Group x={el.x} y={el.y}>
-    <Rect width={el.width} height={el.height} cornerRadius={RADIUS} fill={paperOf(el).fill} />
-    {!editing && (
-      <Text
-        x={NOTE.padding}
-        y={NOTE.padding}
-        width={Math.max(el.width - NOTE.padding * 2, 1)}
-        text={el.text || "Write a note…"}
-        fill={paperOf(el).ink}
-        opacity={el.text ? 1 : 0.4}
-        fontFamily={FONT}
-        fontSize={NOTE.fontSize}
-        lineHeight={LINE_HEIGHT}
-      />
-    )}
-  </Group>
-);
+const KINDS = { Rect, Text, Line, Ellipse, Path } as const;
 
-const TextNode = ({ el }: { el: TextElement }) => (
-  <Text
-    x={el.x}
-    y={el.y}
-    width={el.width}
-    wrap={el.autoWidth ? "none" : "word"}
-    text={el.text}
-    fill={COLORS.ink}
-    fontFamily={FONT}
-    fontSize={el.fontSize}
-    lineHeight={LINE_HEIGHT}
-  />
-);
+/** Draws an item from its shapes. While its text is being edited, the text field shows it. */
+function Painted({ el, editing }: { el: CanvasElement; editing: boolean }) {
+  const look = useLook();
+  const audio = useStore((s) => (s.audio?.id === el.id ? s.audio : undefined));
+  const shapes = paint(el, look, audio);
+  const shown = !editing ? shapes : el.type === "text" ? [] : shapes.slice(0, 1);
+  return shown.map(({ kind, ...props }, i) => {
+    const Kind = KINDS[kind] as ComponentType<typeof props>;
+    return <Kind key={i} {...props} />;
+  });
+}
 
 function ImageNode({ el }: { el: MediaElement }) {
   const large = useStore(
@@ -131,7 +111,7 @@ function ImageNode({ el }: { el: MediaElement }) {
       {image ? (
         <KonvaImage image={image} {...box} cornerRadius={RADIUS} />
       ) : (
-        <Rect {...box} cornerRadius={RADIUS} fill={COLORS.tile} />
+        <Rect {...box} cornerRadius={RADIUS} fill={TILE} />
       )}
       {missing && (
         <Text
@@ -139,8 +119,8 @@ function ImageNode({ el }: { el: MediaElement }) {
           align="center"
           verticalAlign="middle"
           text="Image unavailable"
-          fill={COLORS.faint}
-          fontFamily={FONT}
+          fill={TILE_TEXT}
+          fontFamily={fontStack("system")}
           fontSize={13}
         />
       )}

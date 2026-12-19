@@ -8,6 +8,8 @@ import {
   purgeUnusedAssets,
   saveMedia,
 } from "./db";
+import { AUDIO } from "./media";
+import { fit } from "./measure";
 import { centerOf, fitRect, layoutAround, toWorld } from "./geometry";
 import { initialSize, MediaError, readMedia } from "./media";
 import { createSaver } from "./saver";
@@ -33,7 +35,9 @@ import {
   type CanvasElement,
   type CanvasInfo,
   DEFAULT_CANVAS_NAME,
+  type AudioElement,
   type MediaElement,
+  textOf,
   type Point,
 } from "./types";
 
@@ -77,7 +81,7 @@ function show(canvas: CanvasInfo, elements: CanvasElement[]) {
   useStore.setState({
     canvasId: canvas.id,
     viewport: canvas.viewport,
-    elements: Object.fromEntries(elements.map((el) => [el.id, el])),
+    elements: Object.fromEntries(elements.map((el) => [el.id, fit(el)])),
     selection: [],
     soundId: null,
     tool: "select",
@@ -221,7 +225,7 @@ export async function allTexts() {
   await saver.flush();
   const others = await db.elements.where("canvasId").notEqual(getState().canvasId).toArray();
   return [...Object.values(getState().elements), ...others].filter(
-    (el) => "text" in el && el.text.trim() !== "",
+    (el) => textOf(el).trim() !== "",
   );
 }
 
@@ -267,20 +271,20 @@ export async function addFiles(files: File[], at: Point = screenCenter()) {
     const media = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     // Comfortable on a large screen, and never wider than a phone.
     const limit = Math.min(420, getState().screen.width * 0.6);
-    const rects = layoutAround(media.map((m) => initialSize(m.asset, limit)), center);
+    const rects = layoutAround(
+      media.map((m) => (m.asset.kind === "audio" ? AUDIO : initialSize(m.asset, limit))),
+      center,
+    );
     const base = topZ();
-    const added: MediaElement[] = [];
+    const added: (MediaElement | AudioElement)[] = [];
 
-    for (const [i, { asset, animated }] of media.entries()) {
-      const element: MediaElement = {
-        id: crypto.randomUUID(),
-        canvasId,
-        type: asset.kind,
-        assetId: asset.id,
-        ...rects[i]!,
-        z: base + i + 1,
-        ...(animated && { animated }),
-      };
+    for (const [i, { asset, animated, duration }] of media.entries()) {
+      const { kind, id: assetId, name } = asset;
+      const place = { id: crypto.randomUUID(), canvasId, assetId, ...rects[i]!, z: base + i + 1 };
+      const element: MediaElement | AudioElement =
+        kind === "audio"
+          ? { ...place, type: "audio", name: name.replace(/\.[^.]+$/, ""), duration }
+          : { ...place, type: kind, ...(animated && { animated }) };
       try {
         await saveMedia(db, asset, element);
         added.push(element);

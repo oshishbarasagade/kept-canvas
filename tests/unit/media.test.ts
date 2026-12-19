@@ -15,13 +15,19 @@ it("recognises supported files by content", async () => {
   expect(await type("\0\0\0\x18ftypisom")).toBe("video/mp4");
   expect(await type("\0\0\0\x18ftypqt  ")).toBe("video/quicktime");
   expect(await type(WEBM)).toBe("video/webm");
+  expect(await type("RIFF\0\0\0\0WAVEfmt ")).toBe("audio/wav");
+  expect(await type("ID3\x04")).toBe("audio/mpeg");
+  expect(await type("\xff\xfb\x90\x00")).toBe("audio/mpeg");
+  expect(await type("\0\0\0\x18ftypM4A ")).toBe("audio/mp4");
+  expect(await type("OggS")).toBe("audio/ogg");
+  expect(await type("fLaC")).toBe("audio/flac");
 });
 
 it("rejects everything else, whatever it is called", async () => {
   expect(await type("%PDF-1.7")).toBeNull();
   expect(await type("<svg xmlns=")).toBeNull();
   expect(await type("\0\0\0\x18ftypheic")).toBeNull();
-  expect(await type("RIFF\0\0\0\0WAVEfmt ")).toBeNull();
+  expect(await type("RIFF\0\0\0\0AVI LIST")).toBeNull();
   expect(await type("")).toBeNull();
 });
 

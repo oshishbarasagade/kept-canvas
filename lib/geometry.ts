@@ -1,4 +1,4 @@
-import type { CanvasElement, Point, Rect, Size, Viewport } from "./types";
+import type { Point, Rect, Size, Viewport } from "./types";
 
 export const MIN_ZOOM = 0.05;
 export const MAX_ZOOM = 8;
@@ -55,13 +55,6 @@ export function boundsOf(rects: Rect[]): Rect | null {
   };
 }
 
-/** Topmost element under a world point. */
-export function hitTest(elements: Iterable<CanvasElement>, p: Point): CanvasElement | null {
-  let hit: CanvasElement | null = null;
-  for (const el of elements) if (contains(el, p) && (!hit || el.z >= hit.z)) hit = el;
-  return hit;
-}
-
 /** Viewport that frames `r`, never magnifying past 100%. */
 export function fitRect(
   r: Rect,
@@ -94,6 +87,7 @@ export function resizeRect(
   dy: number,
   keepRatio: boolean,
   minScale = 0,
+  minWidth = MIN_SIZE,
 ): Rect {
   const west = handle.includes("w");
   const north = handle.includes("n");
@@ -108,7 +102,7 @@ export function resizeRect(
     width = w * scale;
     height = h * scale;
   } else {
-    width = Math.max(width, MIN_SIZE);
+    width = Math.max(width, minWidth);
     height = sideOnly ? height : Math.max(height, MIN_SIZE);
   }
   return {

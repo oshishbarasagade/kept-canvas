@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { startAppearance } from "@/lib/appearance";
 import { startFolderSync } from "@/lib/folder-sync";
 import { getState, setDialog, useStore } from "@/lib/store";
 import { acquireTabLock } from "@/lib/tab-lock";
 import { openWorkspace, releaseWorkspace, saver } from "@/lib/workspace";
 import { Canvas } from "./Canvas";
 import { ImportDialog } from "./ImportDialog";
+import { LinkDialog } from "./LinkDialog";
 import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -25,11 +27,9 @@ async function start(takeOver: boolean, onLost: () => void): Promise<Phase> {
       onLost();
     });
     if (!mine) return "elsewhere";
-    await Promise.all([
-      openWorkspace(),
-      // Text is measured on the canvas, so the font has to be there first.
-      document.fonts.load("15px Inter").catch(() => {}),
-    ]);
+    await openWorkspace();
+    // Text is measured with the chosen font, so it has to be there first.
+    await startAppearance();
     return "ready";
   } catch (error) {
     console.error(error);
@@ -98,6 +98,7 @@ export function App() {
 function Workspace() {
   useShortcuts();
   const dialog = useStore((s) => s.dialog);
+  const linking = useStore((s) => s.linking !== null);
   const importing = useStore((s) => s.importing);
   useEffect(startFolderSync, []);
   const title = useStore((s) => s.canvases.find((c) => c.id === s.canvasId)?.name);
@@ -120,6 +121,7 @@ function Workspace() {
           onClose={() => useStore.setState({ importing: null })}
         />
       )}
+      {linking && <LinkDialog />}
       {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
     </main>
   );
@@ -129,12 +131,12 @@ function Message(p: { title: string; text: string; action: string; onAction: () 
   return (
     <main className="animate-fade grid h-dvh place-items-center p-8 text-center">
       <div className="flex max-w-[320px] flex-col items-center">
-        <h1 className="text-[15px] font-semibold">{p.title}</h1>
+        <h1 className="text-[calc(15px*var(--text))] font-semibold">{p.title}</h1>
         <p className="mt-2 leading-5 text-muted">{p.text}</p>
         <button
           type="button"
           onClick={p.onAction}
-          className="mt-6 h-9 rounded-[10px] bg-ink px-4 font-medium text-canvas transition-colors hover:bg-white"
+          className="mt-6 h-9 rounded-[10px] bg-ink px-4 font-medium text-on-ink transition-opacity hover:opacity-90"
         >
           {p.action}
         </button>

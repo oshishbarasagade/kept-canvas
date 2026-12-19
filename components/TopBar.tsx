@@ -10,7 +10,7 @@ import { WorkspaceMenu } from "./WorkspaceMenu";
 export function TopBar() {
   const needsHelp = useStore((s) => !!s.folder && !["synced", "syncing"].includes(s.folder.status));
   return (
-    <header className="fixed inset-x-0 top-0 z-30 flex h-[calc(44px+env(safe-area-inset-top))] items-center gap-2 border-b max-[480px]:gap-0 border-line bg-[#232429] pt-[env(safe-area-inset-top)] pr-2 pl-2">
+    <header className="fixed inset-x-0 top-0 z-30 flex h-[calc(var(--bar)+env(safe-area-inset-top))] items-center gap-2 border-b max-[480px]:gap-0 border-line bg-bar pt-[env(safe-area-inset-top)] pr-2 pl-2">
       <div className="min-w-0 flex-1">
         <WorkspaceMenu />
       </div>
@@ -59,7 +59,7 @@ function SaveIndicator() {
       <span className={status === "error" ? "" : "max-[480px]:sr-only"}>{text}</span>
     </>
   );
-  const className = "flex h-8 shrink-0 items-center gap-[7px] px-2 text-[11.5px] font-medium";
+  const className = "flex h-8 shrink-0 items-center gap-[7px] px-2 text-[calc(11.5px*var(--text))] font-medium";
   if (status === "error") {
     return (
       <button
@@ -202,7 +202,7 @@ function MenuItem(p: {
       <span className="text-muted">{p.icon}</span>
       <span>
         <span className="block font-medium">{p.title}</span>
-        <span className="block text-[11.5px] text-muted">{p.text}</span>
+        <span className="block text-[calc(11.5px*var(--text))] text-muted">{p.text}</span>
       </span>
     </button>
   );

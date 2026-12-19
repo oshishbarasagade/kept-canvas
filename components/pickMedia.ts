@@ -1,5 +1,6 @@
-import { IMAGE_ACCEPT, VIDEO_ACCEPT } from "@/lib/media";
-import { getState, setTool, useStore } from "@/lib/store";
+import { AUDIO_ACCEPT, IMAGE_ACCEPT, VIDEO_ACCEPT } from "@/lib/media";
+import { Cancelled, canCapture, captureScreen } from "@/lib/screenshot";
+import { getState, setTool, toast, useStore } from "@/lib/store";
 import { addFiles } from "@/lib/workspace";
 
 /** Opens the system file dialog. Resolves to no files if it is cancelled. */
@@ -22,10 +23,12 @@ function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
   });
 }
 
+const ACCEPT = { image: IMAGE_ACCEPT, video: VIDEO_ACCEPT, audio: AUDIO_ACCEPT };
+
 /** The tool stays active until the file dialog closes. */
-export async function pickMedia(kind: "image" | "video") {
+export async function pickMedia(kind: keyof typeof ACCEPT) {
   setTool(kind);
-  const files = await pickFiles(kind === "image" ? IMAGE_ACCEPT : VIDEO_ACCEPT, true);
+  const files = await pickFiles(ACCEPT[kind], true);
   if (getState().tool === kind) setTool("select");
   void addFiles(files);
 }
@@ -34,4 +37,16 @@ export async function pickMedia(kind: "image" | "video") {
 export async function pickBackup() {
   const [file] = await pickFiles(".zip,application/zip", false);
   if (file) useStore.setState({ dialog: null, importing: { kind: "file", file } });
+}
+
+export async function takeScreenshot() {
+  if (!canCapture()) return toast("This browser can’t capture the screen. It works on computers.");
+  setTool("screenshot");
+  try {
+    await addFiles([await captureScreen()]);
+  } catch (error) {
+    if (!(error instanceof Cancelled)) toast("The screen couldn’t be captured.");
+  } finally {
+    if (getState().tool === "screenshot") setTool("select");
+  }
 }

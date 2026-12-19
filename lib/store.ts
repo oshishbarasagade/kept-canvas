@@ -8,8 +8,10 @@ import {
   visibleWorld,
   zoomAt,
 } from "./geometry";
+import { followChanges } from "./connect";
 import type { SaveStatus } from "./saver";
 import {
+  type Appearance,
   type CanvasElement,
   type CanvasInfo,
   type Changes,
@@ -17,11 +19,19 @@ import {
   type Point,
   type Settings,
   type Size,
+  type ShapeKind,
   START_VIEW,
   type Viewport,
 } from "./types";
 
-export type Tool = "select" | "note" | "text" | "image" | "video";
+export const TOOLS = [
+  "select", "note", "text", "image", "video", "audio",
+  "shape", "arrow", "draw", "frame", "link", "screenshot",
+] as const;
+export type Tool = (typeof TOOLS)[number];
+
+/** The variant each tool was last used with. */
+export type ToolOptions = { shape: ShapeKind; arrow: "arrow" | "line"; draw: "pencil" | "eraser" };
 export type Toast = {
   id: number;
   message: string;
@@ -58,7 +68,15 @@ type State = {
   soundId: string | null;
   /** Videos that are playing at the moment. */
   playing: Record<string, boolean>;
+  audio: { id: string; playing: boolean; time: number; duration: number } | null;
+  /** The loaded font. Follows the setting as soon as the font file is there. */
+  shownFont: Appearance["font"];
+  /** The item an arrow would stick to if it were let go now. */
+  targetId: string | null;
+  /** The link being added or changed. */
+  linking: { id?: string; at: Point } | null;
   tool: Tool;
+  options: ToolOptions;
   dialog: "search" | "shortcuts" | "settings" | null;
   importing: ImportSource | null;
   folder: FolderState | null;
@@ -86,7 +104,12 @@ export const initialState: State = {
   editingId: null,
   soundId: null,
   playing: {},
+  audio: null,
+  shownFont: DEFAULT_SETTINGS.font,
+  targetId: null,
+  linking: null,
   tool: "select",
+  options: { shape: "rect", arrow: "arrow", draw: "pencil" },
   dialog: null,
   importing: null,
   folder: null,
@@ -141,7 +164,8 @@ function applyToStore(changes: Changes) {
 }
 
 /** Updates elements without an undo step, e.g. for every frame of a drag. */
-export function updateLive(changes: Changes) {
+export function updateLive(direct: Changes) {
+  const changes = followChanges(getState().elements, direct);
   applyToStore(changes);
   persist.elements(changes, false);
 }
@@ -161,8 +185,9 @@ export function recordHistory(before: Changes) {
 }
 
 /** Applies a finished change as one undo step. `stored` skips saving for data already written. */
-export function commit(changes: Changes, { stored = false, immediate = false } = {}) {
+export function commit(direct: Changes, { stored = false, immediate = false } = {}) {
   const { elements } = getState();
+  const changes = followChanges(elements, direct);
   const before: Changes = {};
   for (const id in changes) before[id] = elements[id] ?? null;
   applyToStore(changes);
@@ -170,12 +195,17 @@ export function commit(changes: Changes, { stored = false, immediate = false } =
   recordHistory(before);
 }
 
+function updateNow(direct: Changes) {
+  const changes = followChanges(getState().elements, direct);
+  applyToStore(changes);
+  persist.elements(changes, true);
+}
+
 export function undo() {
   endEdit();
   const entry = getState().past.at(-1);
   if (!entry) return;
-  applyToStore(entry.before);
-  persist.elements(entry.before, true);
+  updateNow(entry.before);
   set((s) => ({ past: s.past.slice(0, -1), future: [...s.future, entry] }));
 }
 
@@ -183,8 +213,7 @@ export function redo() {
   endEdit();
   const entry = getState().future.at(-1);
   if (!entry) return;
-  applyToStore(entry.after);
-  persist.elements(entry.after, true);
+  updateNow(entry.after);
   set((s) => ({ past: [...s.past, entry], future: s.future.slice(0, -1) }));
 }
 
@@ -213,7 +242,8 @@ let editOrigin: CanvasElement | null = null;
 export function beginEdit(id: string) {
   endEdit();
   const el = getState().elements[id];
-  if (el?.type !== "note" && el?.type !== "text") return;
+  if (el?.type === "link") return set({ linking: { id, at: el } });
+  if (el?.type !== "note" && el?.type !== "text" && el?.type !== "frame") return;
   editOrigin = el;
   set({ editingId: id, selection: [id], tool: "select" });
 }

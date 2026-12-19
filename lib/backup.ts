@@ -1,6 +1,7 @@
 import type JSZipType from "jszip";
 import type { WorkspaceDB } from "./db";
 import { EXTENSIONS, sniff } from "./media";
+import { parseUrl } from "./url";
 import {
   type Asset,
   type AssetMeta,
@@ -10,17 +11,26 @@ import {
   DEFAULT_CANVAS_NAME,
   DEFAULT_SETTINGS,
   FIRST_CANVAS_ID,
-  isMedia,
+  DENSITIES,
+  FONT_SIZES,
+  FONTS,
+  hasAsset,
   NOTE_COLORS,
   type NoteColor,
+  type Point,
   type Settings,
+  SHAPES,
   START_VIEW,
+  THEMES,
   type Viewport,
 } from "./types";
 
 export const FORMAT = "kept-backup";
-/** Version 2 added canvases.json. Version 1 backups can still be imported. */
-export const SCHEMA_VERSION = 2;
+/**
+ * Version 2 added canvases.json, version 3 audio, shapes, arrows, drawings, frames and links.
+ * Older backups can still be imported.
+ */
+export const SCHEMA_VERSION = 3;
 /** JSZip builds archives in memory, and browsers cap a single buffer near 2 GB. */
 export const MAX_BACKUP_BYTES = 1.7 * 1024 ** 3;
 
@@ -32,7 +42,7 @@ export type Manifest = {
   createdAt: string;
   /** Changes with every write to a connected folder, to notice writes by others. */
   revision?: string;
-  counts: { canvases: number; elements: number; images: number; videos: number };
+  counts: { canvases: number; elements: number; images: number; videos: number; audio: number };
   assets: AssetEntry[];
 };
 
@@ -48,6 +58,9 @@ export class BackupError extends Error {}
 
 const loadZip = async () => (await import("jszip")).default;
 
+/** Folder for each kind of file. */
+export const assetFolder = (kind: AssetKind) => (kind === "audio" ? "assets/audio" : `assets/${kind}s`);
+
 export function createManifest(
   elements: CanvasElement[],
   canvases: CanvasInfo[],
@@ -62,6 +75,7 @@ export function createManifest(
       elements: elements.length,
       images: assets.filter((a) => a.kind === "image").length,
       videos: assets.filter((a) => a.kind === "video").length,
+      audio: assets.filter((a) => a.kind === "audio").length,
     },
     assets,
   };
@@ -79,7 +93,7 @@ export async function createBackup(
   const stored = new Set<string>();
   let total = 0;
 
-  for (const id of new Set(elements.filter(isMedia).map((el) => el.assetId))) {
+  for (const id of new Set(elements.filter(hasAsset).map((el) => el.assetId))) {
     const asset = await db.assets.get(id);
     // Opening the blob proves the browser still has the data behind it.
     const readable = asset && (await asset.blob.slice(0, 1).arrayBuffer().then(() => true, () => false));
@@ -91,7 +105,7 @@ export async function createBackup(
       );
     }
     const { blob, ...meta } = asset;
-    const path = `assets/${asset.kind}s/${id}.${EXTENSIONS[asset.mime] ?? "bin"}`;
+    const path = `${assetFolder(asset.kind)}/${id}.${EXTENSIONS[asset.mime] ?? "bin"}`;
     entries.push({ ...meta, size: blob.size, path });
     stored.add(id);
     // Media is compressed already, so it is stored as it is. Files are read one after the
@@ -99,7 +113,7 @@ export async function createBackup(
     zip.file(path, await blob.arrayBuffer(), { compression: "STORE" });
   }
 
-  const kept = elements.filter((el) => !isMedia(el) || stored.has(el.assetId));
+  const kept = elements.filter((el) => !hasAsset(el) || stored.has(el.assetId));
   const manifest = createManifest(kept, canvases, entries);
   const json = (value: unknown) => JSON.stringify(value, null, 2);
   zip.file("manifest.json", json(manifest));
@@ -154,6 +168,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPositive = (v: unknown): v is number => isNumber(v) && v > 0;
+const isPoint = (v: unknown): v is Point => isObject(v) && isNumber(v.x) && isNumber(v.y);
 const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
 
 /** Checks an item from outside the app. `kindOf` looks up the media it may refer to. */
@@ -169,9 +184,9 @@ export function parseElement(
   if (!isId(id) || !isId(canvas) || !isNumber(x) || !isNumber(y) || !isPositive(width) || !isPositive(height) || !isNumber(z)) {
     throw bad;
   }
+  const color = NOTE_COLORS.includes(raw.color as NoteColor) && { color: raw.color as NoteColor };
   const base = { id, canvasId: canvas, x, y, width, height, z };
   if (raw.type === "note" && typeof raw.text === "string") {
-    const color = NOTE_COLORS.includes(raw.color as NoteColor) && { color: raw.color as NoteColor };
     return { ...base, type: "note", text: raw.text, ...color };
   }
   if (raw.type === "text" && typeof raw.text === "string" && isPositive(raw.fontSize)) {
@@ -184,6 +199,43 @@ export function parseElement(
     const animated = raw.animated === true ? { animated: true } : {};
     return { ...base, type: raw.type, assetId: raw.assetId, ...animated };
   }
+  if (raw.type === "audio" && typeof raw.assetId === "string") {
+    if (kindOf(raw.assetId) !== "audio") {
+      throw new BackupError("This backup is missing some of its media files, so nothing was imported.");
+    }
+    const name = typeof raw.name === "string" ? raw.name.slice(0, 255) : "Audio";
+    const duration = isPositive(raw.duration) ? raw.duration : 0;
+    return { ...base, type: "audio", assetId: raw.assetId, name, duration };
+  }
+  if (raw.type === "shape" && SHAPES.includes(raw.kind as never)) {
+    return { ...base, type: "shape", kind: raw.kind as (typeof SHAPES)[number], ...color };
+  }
+  if (raw.type === "arrow" && isPoint(raw.start) && isPoint(raw.end)) {
+    const { start, end } = raw;
+    return {
+      ...base,
+      type: "arrow",
+      start: { x: start.x, y: start.y },
+      end: { x: end.x, y: end.y },
+      ...(isId(raw.startId) && { startId: raw.startId }),
+      ...(isId(raw.endId) && { endId: raw.endId }),
+      head: raw.head === true,
+      ...color,
+    };
+  }
+  if (raw.type === "draw" && Array.isArray(raw.points) && isPositive(raw.stroke)) {
+    const { points, stroke } = raw;
+    if (points.length < 4 || points.length % 2 || !points.every(isNumber)) throw bad;
+    return { ...base, type: "draw", points, stroke, ...color };
+  }
+  if (raw.type === "frame" && typeof raw.title === "string") {
+    return { ...base, type: "frame", title: raw.title.slice(0, 200) };
+  }
+  if (raw.type === "link" && typeof raw.url === "string" && typeof raw.title === "string") {
+    const url = parseUrl(raw.url);
+    if (!url) throw bad;
+    return { ...base, type: "link", url, title: raw.title.slice(0, 200) };
+  }
   throw bad;
 }
 
@@ -192,6 +244,14 @@ function parseSettings(raw: unknown): Settings {
   if (!isObject(raw)) return s;
   if (typeof raw.workspaceName === "string") s.workspaceName = raw.workspaceName.slice(0, 60) || s.workspaceName;
   if (raw.wheelMode === "pan" || raw.wheelMode === "zoom") s.wheelMode = raw.wheelMode;
+  const pick = <T extends string>(list: readonly T[], value: unknown, fallback: T) =>
+    list.includes(value as T) ? (value as T) : fallback;
+  s.font = pick(FONTS, raw.font, s.font);
+  s.fontSize = pick(FONT_SIZES, raw.fontSize, s.fontSize);
+  s.theme = pick(THEMES, raw.theme, s.theme);
+  s.density = pick(DENSITIES, raw.density, s.density);
+  if (/^(dark|light|#[0-9a-f]{6})$/i.test(String(raw.background))) s.background = String(raw.background);
+  if (typeof raw.grid === "boolean") s.grid = raw.grid;
   if (isId(raw.currentCanvasId)) s.currentCanvasId = raw.currentCanvasId;
   return s;
 }
@@ -297,18 +357,21 @@ export async function parseBackup(source: BackupSource): Promise<Backup> {
     const data = await source.blob(entry.path);
     if (!data) throw new BackupError(`The backup is incomplete: “${name}” is missing.`);
     const type = await sniff(data);
-    if (!type || type.kind !== entry.kind || data.size !== entry.size) {
+    // MP4 and WebM files can hold just sound.
+    const onlySound = entry.kind === "audio" && type?.kind === "video";
+    if (!type || (type.kind !== entry.kind && !onlySound) || data.size !== entry.size) {
       throw new BackupError(`The backup is damaged: “${name}” isn’t a valid media file.`);
     }
+    const mime = onlySound ? type.mime.replace("video/", "audio/") : type.mime;
     assets.set(entry.id, {
       id: entry.id,
-      kind: type.kind,
+      kind: entry.kind as AssetKind,
       name,
-      mime: type.mime,
+      mime,
       size: data.size,
       width: entry.width,
       height: entry.height,
-      blob: data.slice(0, data.size, type.mime),
+      blob: data.slice(0, data.size, mime),
     });
   }
 
@@ -361,7 +424,7 @@ export async function restoreBackup(
       await db.settings.bulkPut(rows);
     }
 
-    const needed = new Set(incoming.filter(isMedia).map((el) => el.assetId));
+    const needed = new Set(incoming.filter(hasAsset).map((el) => el.assetId));
     const existing = new Map(
       (await db.assets.bulkGet([...needed])).flatMap((a) => (a ? [[a.id, a] as const] : [])),
     );
@@ -376,7 +439,7 @@ export async function restoreBackup(
       await db.assets.put({ ...asset, id });
     }
     const added = incoming.map((el) =>
-      isMedia(el) && renamed.has(el.assetId) ? { ...el, assetId: renamed.get(el.assetId)! } : el,
+      hasAsset(el) && renamed.has(el.assetId) ? { ...el, assetId: renamed.get(el.assetId)! } : el,
     );
     await db.elements.bulkPut(added);
     return { added, skipped: backup.elements.length - added.length };

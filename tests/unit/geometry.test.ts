@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, fitRect, hitTest, layoutAround, MAX_ZOOM, MIN_SIZE, MIN_ZOOM, resizeRect, snap, toScreen, toWorld, zoomAt } from "@/lib/geometry";
+import { boundsOf, fitRect, layoutAround, MAX_ZOOM, MIN_SIZE, MIN_ZOOM, resizeRect, snap, toScreen, toWorld, zoomAt } from "@/lib/geometry";
+import { hitTest } from "@/lib/hit";
 import { resizeElements } from "@/lib/resize";
 import { media, note } from "./helpers";
 

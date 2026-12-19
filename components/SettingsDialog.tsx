@@ -1,4 +1,13 @@
-import { DatabaseBackup, Download, FolderOpen, type LucideIcon, SlidersHorizontal, Upload, X } from "lucide-react";
+import {
+  ALargeSmall,
+  DatabaseBackup,
+  Download,
+  FolderOpen,
+  type LucideIcon,
+  SlidersHorizontal,
+  Upload,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   connectFolder,
@@ -11,30 +20,37 @@ import {
 import { type FolderState, setDialog, toast, updateSettings, useStore } from "@/lib/store";
 import { DEFAULT_SETTINGS, type WheelMode } from "@/lib/types";
 import { exportBackup, requestPersistence, storageInfo } from "@/lib/workspace";
+import { AppearancePanel } from "./AppearancePanel";
 import { Dialog } from "./Dialog";
 import { NameField } from "./NameField";
 import { pickBackup } from "./pickMedia";
 
-type Section = "canvas" | "folder" | "backups";
+type Section = "canvas" | "appearance" | "folder" | "backups";
 
 const SECTIONS: { id: Section; label: string; icon: LucideIcon; panel: () => ReactNode }[] = [
   { id: "canvas", label: "Canvas", icon: SlidersHorizontal, panel: () => <CanvasPanel /> },
+  {
+    id: "appearance",
+    label: "Font & Appearance",
+    icon: ALargeSmall,
+    panel: () => <AppearancePanel />,
+  },
   { id: "folder", label: "Folder & Workspace", icon: FolderOpen, panel: () => <FolderPanel /> },
   { id: "backups", label: "Backups", icon: DatabaseBackup, panel: () => <BackupPanel /> },
 ];
 
 const BUTTON =
-  "flex h-8 items-center justify-center gap-2 rounded-[9px] px-3.5 font-medium whitespace-nowrap ring-1 ring-white/10 ring-inset transition-colors hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent";
+  "flex h-8 items-center justify-center gap-2 rounded-[9px] px-3.5 font-medium whitespace-nowrap ring-1 ring-tint/10 ring-inset transition-colors hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   // A folder that needs attention is the likely reason for opening the settings.
   const needsHelp = useStore((s) => !!s.folder && !["synced", "syncing"].includes(s.folder.status));
   const [section, setSection] = useState<Section>(needsHelp ? "folder" : "canvas");
   return (
-    <Dialog label="Settings" onClose={onClose} className="m-auto w-[640px] overflow-hidden">
-      <div className="flex h-[440px] max-h-[calc(100dvh-48px)] max-sm:flex-col">
+    <Dialog label="Settings" onClose={onClose} className="m-auto w-[690px] overflow-hidden">
+      <div className="flex h-[500px] max-h-[calc(100dvh-48px)] max-sm:flex-col">
         <div className="shrink-0 border-line p-3 max-sm:border-b sm:w-[196px] sm:border-r">
-          <h2 className="px-2.5 pt-2 pb-4 text-[15px] font-semibold tracking-[-0.01em] max-sm:pb-2.5">
+          <h2 className="px-2.5 pt-2 pb-4 text-[calc(15px*var(--text))] font-semibold tracking-[-0.01em] max-sm:pb-2.5">
             Settings
           </h2>
           <nav aria-label="Settings" className="flex gap-1 max-sm:overflow-x-auto sm:flex-col">
@@ -45,7 +61,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 aria-current={section === id || undefined}
                 onClick={() => setSection(id)}
                 className={`flex h-9 shrink-0 items-center gap-2.5 rounded-[10px] px-2.5 text-left font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2 ${
-                  section === id ? "bg-white/[0.08] text-ink" : "text-muted hover:text-ink"
+                  section === id ? "bg-tint/[0.08] text-ink" : "text-muted hover:text-ink"
                 }`}
               >
                 <Icon size={15} strokeWidth={1.7} className="max-sm:hidden" />
@@ -88,7 +104,7 @@ function CanvasPanel() {
   return (
     <>
       <Block title="Scroll wheel" text="What scrolling does on the canvas. Ctrl or ⌘ always zooms.">
-        <div role="radiogroup" aria-label="Scroll wheel" className="inline-flex rounded-[9px] bg-black/25 p-0.5">
+        <div role="radiogroup" aria-label="Scroll wheel" className="inline-flex rounded-[9px] bg-well p-0.5">
           {MODES.map(({ mode, label }) => (
             <button
               key={mode}
@@ -97,7 +113,7 @@ function CanvasPanel() {
               aria-checked={wheelMode === mode}
               onClick={() => updateSettings({ wheelMode: mode })}
               className={`h-7 rounded-[7px] px-5 font-medium transition-colors ${
-                wheelMode === mode ? "bg-white/[0.12] text-ink" : "text-muted hover:text-ink"
+                wheelMode === mode ? "bg-tint/[0.12] text-ink" : "text-muted hover:text-ink"
               }`}
             >
               {label}
@@ -131,7 +147,7 @@ function FolderPanel() {
             Connect a folder
           </button>
         ) : (
-          <p className="rounded-[10px] bg-black/20 px-3 py-2.5 leading-[19px] text-muted">
+          <p className="rounded-[10px] bg-well px-3 py-2.5 leading-[19px] text-muted">
             This browser doesn’t give websites access to folders. It works in Chrome and Edge on a
             computer. Here, you can export backups instead.
           </p>
@@ -182,7 +198,7 @@ function Connected({ folder }: { folder: FolderState }) {
       <div className="flex gap-2 max-[440px]:flex-wrap">
         <div
           data-testid="folder-name"
-          className="flex h-8 min-w-0 flex-1 items-center truncate rounded-[9px] bg-black/20 px-3 ring-1 ring-white/[0.07] ring-inset max-[440px]:basis-full"
+          className="flex h-8 min-w-0 flex-1 items-center truncate rounded-[9px] bg-well px-3 ring-1 ring-tint/[0.07] ring-inset max-[440px]:basis-full"
         >
           <span className="truncate">{name}</span>
         </div>
@@ -193,7 +209,7 @@ function Connected({ folder }: { folder: FolderState }) {
           Disconnect
         </button>
       </div>
-      <p role="status" className="mt-2.5 flex items-baseline gap-2 text-[12px] leading-[17px] text-muted">
+      <p role="status" className="mt-2.5 flex items-baseline gap-2 text-[calc(12px*var(--text))] leading-[17px] text-muted">
         <span className={`size-1.5 shrink-0 -translate-y-px rounded-full ${DOTS[status]}`} />
         {describe(folder)}
       </p>
@@ -270,7 +286,7 @@ function BackupPanel() {
           <Row label="Used">
             {storage?.quota ? `${formatBytes(storage.usage)} of ${formatBytes(storage.quota)}` : "Not reported"}
           </Row>
-          <div className="mt-0.5 mb-1.5 h-[3px] overflow-hidden rounded-full bg-white/[0.08]">
+          <div className="mt-0.5 mb-1.5 h-[3px] overflow-hidden rounded-full bg-tint/[0.08]">
             <div
               className={`h-full rounded-full ${used > 0.9 ? "bg-bad" : "bg-ink/70"}`}
               style={{ width: `${Math.max(used * 100, 1)}%` }}

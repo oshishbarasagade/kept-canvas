@@ -1,12 +1,12 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import type { CanvasElement } from "@/lib/types";
+import { type CanvasElement, textOf } from "@/lib/types";
 import { allTexts, goToElement } from "@/lib/workspace";
 import { Dialog } from "./Dialog";
 
 const MAX_RESULTS = 50;
-const textOf = (el: CanvasElement) => ("text" in el ? el.text.replace(/\s+/g, " ").trim() : "");
+const plain = (el: CanvasElement) => textOf(el).replace(/\s+/g, " ").trim();
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
   const [texts, setTexts] = useState<CanvasElement[] | null>(null);
@@ -25,7 +25,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const needle = query.trim().toLowerCase();
   const results = needle
-    ? (texts ?? []).filter((el) => textOf(el).toLowerCase().includes(needle)).slice(0, MAX_RESULTS)
+    ? (texts ?? []).filter((el) => plain(el).toLowerCase().includes(needle)).slice(0, MAX_RESULTS)
     : [];
 
   function open(el: CanvasElement | undefined) {
@@ -62,7 +62,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               open(results[active]);
             }
           }}
-          className="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none select-text placeholder:text-faint"
+          className="h-full min-w-0 flex-1 bg-transparent text-[calc(14px*var(--text))] outline-none select-text placeholder:text-faint"
         />
       </div>
       {needle && texts && (
@@ -87,8 +87,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                 i === active ? "bg-hover" : ""
               }`}
             >
-              <Snippet text={textOf(el)} needle={needle} />
-              <span className="max-w-[35%] shrink-0 truncate text-[11.5px] text-muted">
+              <Snippet text={plain(el)} needle={needle} />
+              <span className="max-w-[35%] shrink-0 truncate text-[calc(11.5px*var(--text))] text-muted">
                 {canvases.find((c) => c.id === el.canvasId)?.name}
               </span>
             </button>

@@ -1,9 +1,12 @@
 import { parseElement } from "./backup";
 import { db } from "./db";
 import { boundsOf } from "./geometry";
+import { withContents } from "./frames";
 import { fitNote, NOTE } from "./measure";
+import { moveElement } from "./resize";
 import { commit, getState, select, topZ } from "./store";
-import { type CanvasElement, type Changes, type NoteColor, type Point } from "./types";
+import { type CanvasElement, type Changes, isColored, type NoteColor, type Point, textOf } from "./types";
+import { parseUrl } from "./url";
 
 const byLayer = (a: CanvasElement, b: CanvasElement) => a.z - b.z;
 
@@ -12,26 +15,32 @@ export const selectedElements = () => {
   return selection.flatMap((id) => elements[id] ?? []).sort(byLayer);
 };
 
+/** The selection, where frames bring what is in them. */
+const selectedWithContents = () =>
+  withContents(selectedElements(), Object.values(getState().elements)).sort(byLayer);
+
 const toChanges = (els: CanvasElement[]): Changes => Object.fromEntries(els.map((el) => [el.id, el]));
 
 /** Adds copies of `els` on top of everything, moved by `offset`, and selects them. */
 function addCopies(els: CanvasElement[], offset: Point) {
   const { canvasId } = getState();
   const base = topZ();
-  const copies = [...els].sort(byLayer).map((el, i) => ({
-    ...el,
-    id: crypto.randomUUID(),
-    canvasId,
-    x: el.x + offset.x,
-    y: el.y + offset.y,
-    z: base + i + 1,
-  }));
+  const ids = new Map(els.map((el) => [el.id, crypto.randomUUID() as string]));
+  const copies = [...els].sort(byLayer).map((el, i) => {
+    const copy = { ...moveElement(el, offset.x, offset.y), id: ids.get(el.id)!, canvasId, z: base + i + 1 };
+    if (copy.type !== "arrow") return copy;
+    // Copied arrows hold on to the copies, not to the originals.
+    const { startId, endId, ...loose } = copy;
+    const from = startId && ids.get(startId);
+    const to = endId && ids.get(endId);
+    return { ...loose, ...(from && { startId: from }), ...(to && { endId: to }) };
+  });
   commit(toChanges(copies), { immediate: true });
   select(copies.map((el) => el.id));
 }
 
 export function duplicateSelection() {
-  const els = selectedElements();
+  const els = selectedWithContents();
   if (els.length) addCopies(els, { x: 24, y: 24 });
 }
 
@@ -47,19 +56,18 @@ export function moveToLayer(where: "front" | "back") {
   commit(toChanges(els.map((el, i) => ({ ...el, z: start + i }))));
 }
 
-export function colorNotes(color: NoteColor) {
-  const notes = selectedElements().filter((el) => el.type === "note");
-  commit(toChanges(notes.map((el) => ({ ...el, color }))));
+export function colorSelection(color: NoteColor) {
+  commit(toChanges(selectedElements().filter(isColored).map((el) => ({ ...el, color }))));
 }
 
 const CLIPBOARD_TYPE = "application/x-kept+json";
 
 /** Puts the selection on the system clipboard, also as plain text for other apps. */
 export function copySelection(data: DataTransfer): boolean {
-  const els = selectedElements();
+  const els = selectedWithContents();
   if (!els.length) return false;
   data.setData(CLIPBOARD_TYPE, JSON.stringify(els));
-  const text = els.flatMap((el) => ("text" in el && el.text ? [el.text] : [])).join("\n\n");
+  const text = els.map(textOf).filter(Boolean).join("\n\n");
   if (text) data.setData("text/plain", text);
   return true;
 }
@@ -95,8 +103,29 @@ export async function pasteElements(data: DataTransfer, at: Point) {
   });
 }
 
-/** Plain text from other apps becomes a note. */
+export const LINK = { width: 280, height: 64 };
+
+export function addLink(url: string, title: string, at: Point) {
+  const { width, height } = LINK;
+  const id = crypto.randomUUID();
+  const { canvasId } = getState();
+  const box = { x: at.x - width / 2, y: at.y - height / 2, width, height };
+  commit({ [id]: { id, canvasId, type: "link", ...box, z: topZ() + 1, url, title } }, { immediate: true });
+  select([id]);
+}
+
+export function changeLink(id: string, url: string, title: string) {
+  const el = getState().elements[id];
+  if (el?.type === "link") commit({ [id]: { ...el, url, title } });
+}
+
+/** Without access to the opened page and without telling it where the visitor came from. */
+export const openLink = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+
+/** Text from other apps becomes a note, a web address becomes a link. */
 export function pasteText(text: string, at: Point) {
+  const url = /^(https?:\/\/|www\.)/i.test(text.trim()) && parseUrl(text);
+  if (url) return addLink(url, "", at);
   const note = fitNote({
     id: crypto.randomUUID(),
     canvasId: getState().canvasId,

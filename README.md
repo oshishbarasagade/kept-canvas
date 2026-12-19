@@ -27,7 +27,10 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 | --- | --- |
 | Pan | Scroll, hold Space and drag, or drag with the middle mouse button. One finger on touch screens |
 | Zoom | Ctrl/⌘ + scroll, pinch, or Ctrl/⌘ + `+` / `-` / `0` |
-| Add | Drop or paste files, or press `N` note, `T` text, `I` image, `M` video |
+| Add files | Drop or paste them, or press `I` image, `M` video, `U` audio |
+| Write | `N` note, `T` text |
+| Draw | `R` shape, `A` arrow or line, `D` pencil or eraser, `F` frame |
+| Link, screenshot | `L`, `S`. A pasted web address also becomes a link |
 | Edit text | Double-click, or Enter. On touch screens, tap a selected note |
 | Select several | Drag a box on empty canvas, Shift + click, or Ctrl/⌘ + A. Shift adds to the selection |
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
@@ -40,10 +43,17 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 Videos start muted and by themselves, up to eight at a time to avoid lag. The buttons in their corner
 play, pause and turn on the sound.
 
+Arrows that start or end on an item stick to it. Frames take everything along whose middle is inside.
+Shift draws even shapes and straight angles. Screenshots need a browser on a computer.
+
+Settings has fonts, font size, theme, canvas background, grid and density. They are saved like
+everything else.
+
 Click the workspace name for the list of canvases. The export menu saves a canvas or the selection
 as a PNG.
 
 Images: JPG, PNG, WebP, GIF. Videos: MP4, WebM, and MOV where the browser supports the codec.
+Audio: MP3, WAV, M4A, OGG, FLAC.
 
 ## Your data
 
@@ -72,6 +82,8 @@ Images: JPG, PNG, WebP, GIF. Videos: MP4, WebM, and MOV where the browser suppor
 | `lib/folder.ts`, `lib/folder-sync.ts` | Connected folder (File System Access API) |
 | `lib/tab-lock.ts` | Lets one tab edit at a time |
 | `components/Canvas.tsx` | Mouse, touch, wheel, drop and paste |
+| `lib/paint.ts` | What each item looks like, for the screen and for image export |
+| `lib/create.ts`, `lib/connect.ts` | Drawing new items, arrows that stick |
 | `components/ElementNodes.tsx` | Canvas drawing (React-Konva) |
 | `components/LiveMedia.tsx` | Videos and animated images |
 | `scripts/` | Service worker generation and local server |
@@ -86,4 +98,4 @@ npm test           # unit tests
 npm run test:e2e   # builds, then tests the real app (needs Google Chrome)
 ```
 
-The Inter typeface is included under the SIL Open Font License, see `app/fonts/OFL.txt`.
+Inter, Geist, DM Sans, Roboto and Plus Jakarta Sans are included under the SIL Open Font License, see `app/fonts/OFL.txt`.

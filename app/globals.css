@@ -19,20 +19,107 @@
     U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+@font-face {
+  font-family: "Geist";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/geist-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Geist";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/geist-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("./fonts/dm-sans-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("./fonts/dm-sans-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Roboto";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/roboto-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Roboto";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/roboto-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-canvas: #202127;
+  --font-sans: var(--app-font, Inter, ui-sans-serif, system-ui, sans-serif);
+  /* Set from the settings. Follows the canvas, not the theme. */
+  --color-canvas: var(--canvas-background, #202127);
+  /* For everything drawn directly on the canvas, such as outlines and handles. */
+  --color-mark: #ecebe7;
+  --color-guide: #e58a7b;
+
+  --color-bar: #232429;
   --color-surface: #27282e;
   --color-raised: #2c2d34;
+  --color-tip: #35363d;
+  --color-well: rgb(0 0 0 / 0.22);
+  --color-chosen: rgb(255 255 255 / 0.12);
   --color-ink: #ecebe7;
+  --color-on-ink: #232428;
   --color-muted: #a09f9c;
   --color-faint: #77767a;
+  --color-tint: #ffffff;
   --color-line: rgb(255 255 255 / 0.07);
   --color-hover: rgb(255 255 255 / 0.06);
   --color-good: #56b982;
   --color-wait: #c9a45c;
   --color-bad: #e2776f;
-  --color-guide: #e58a7b;
+  --shadow-chosen: 0 0 #0000;
   --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.2),
     0 12px 32px -8px rgb(0 0 0 / 0.45);
   --shadow-chip: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.22);
@@ -55,6 +142,57 @@
 }
 
 @layer base {
+  :root {
+    --text: 1;
+    color-scheme: dark;
+    --bar: 44px;
+    --tool: 40px;
+    --tool-radius: 12px;
+    --icon-button: 32px;
+    --row: 32px;
+  }
+  :root[data-size="small"] {
+    --text: 0.92;
+  }
+  :root[data-size="large"] {
+    --text: 1.12;
+  }
+  :root[data-density="compact"] {
+    --bar: 38px;
+    --tool: 34px;
+    --tool-radius: 10px;
+    --icon-button: 28px;
+    --row: 28px;
+  }
+  :root[data-canvas="light"] {
+    --color-mark: #2b2c31;
+    --color-guide: #cf5f4d;
+  }
+  :root[data-theme="light"] {
+    --color-bar: #f8f7f4;
+    --color-surface: #ffffff;
+    --color-raised: #ffffff;
+    --color-tip: #2c2d33;
+    --color-well: rgb(0 0 0 / 0.05);
+    --color-chosen: #ffffff;
+    --color-ink: #26272c;
+    --color-on-ink: #f6f5f1;
+    --color-muted: #65646a;
+    --color-faint: #88878c;
+    --color-tint: #000000;
+    --color-line: rgb(0 0 0 / 0.08);
+    --color-hover: rgb(0 0 0 / 0.05);
+    --color-good: #2f9a63;
+    --color-wait: #b0852f;
+    --color-bad: #c4473d;
+    --shadow-chosen: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.12);
+    --shadow-float: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.05),
+      0 10px 28px -8px rgb(0 0 0 / 0.16);
+    --shadow-chip: 0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 6px rgb(0 0 0 / 0.1);
+    --shadow-panel: 0 0 0 1px rgb(0 0 0 / 0.07), 0 2px 4px rgb(0 0 0 / 0.05),
+      0 24px 56px -12px rgb(0 0 0 / 0.28);
+    color-scheme: light;
+  }
   html,
   body {
     height: 100%;
@@ -62,10 +200,9 @@
     overscroll-behavior: none;
     background: var(--color-canvas);
     color: var(--color-ink);
-    color-scheme: dark;
   }
   body {
-    font-size: 13px;
+    font-size: calc(13px * var(--text));
     line-height: 1.4;
     letter-spacing: -0.006em;
     -webkit-font-smoothing: antialiased;
@@ -77,7 +214,7 @@
     touch-action: manipulation;
   }
   :focus-visible {
-    outline: 1.5px solid rgb(236 235 231 / 0.75);
+    outline: 1.5px solid color-mix(in srgb, var(--color-ink) 75%, transparent);
     outline-offset: 2px;
   }
   ::selection {
@@ -90,8 +227,8 @@
   .icon-button {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: var(--icon-button);
+    height: var(--icon-button);
     border-radius: 8px;
     color: var(--color-muted);
     transition: background-color 120ms, color 120ms, opacity 120ms;
@@ -107,10 +244,30 @@
     color: var(--color-ink);
   }
   .icon-button:active:not(:disabled) {
-    background: rgb(255 255 255 / 0.1);
+    background: color-mix(in srgb, var(--color-tint) 10%, transparent);
   }
   .icon-button:disabled {
     opacity: 0.35;
+  }
+
+  .tool-button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--tool);
+    height: var(--tool);
+    border-radius: var(--tool-radius);
+    color: var(--color-muted);
+    transition: background-color 150ms, color 150ms;
+  }
+  .tool-button:hover,
+  .tool-button[aria-expanded="true"] {
+    background: var(--color-hover);
+    color: var(--color-ink);
+  }
+  .tool-button.is-active {
+    background: var(--color-ink);
+    color: var(--color-on-ink);
   }
 
   .tip {
@@ -121,10 +278,10 @@
     gap: 8px;
     padding: 5px 9px;
     border-radius: 7px;
-    background: #35363d;
+    background: var(--color-tip);
     box-shadow: var(--shadow-float);
-    color: var(--color-ink);
-    font-size: 11.5px;
+    color: #ecebe7;
+    font-size: calc(11.5px * var(--text));
     line-height: 16px;
     font-weight: 450;
     white-space: nowrap;
@@ -133,7 +290,7 @@
   }
   .tip kbd {
     font-family: inherit;
-    color: var(--color-muted);
+    color: #a8a7a5;
   }
   @media (hover: hover) {
     .has-tip:hover > .tip {

@@ -97,7 +97,7 @@ test("text and lines stay readable on any background", async ({ page }) => {
   await page.mouse.move(600, 300, { steps: 3 });
   await page.mouse.up();
   await page.mouse.click(900, 600);
-  expect((await pixel(page, 480, 300))[0]).toBeGreaterThan(200);
+  await expect.poll(async () => (await pixel(page, 480, 300))[0]).toBeGreaterThan(200);
   await openPanel(page);
   await choose(page, "Canvas background", "Light");
   await close(page);

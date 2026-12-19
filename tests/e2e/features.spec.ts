@@ -181,9 +181,9 @@ test("notes change colour and layer", async ({ page }) => {
   await page.getByRole("button", { name: "Note colour" }).click();
   await page.getByRole("button", { name: "Graphite" }).click();
   await page.mouse.click(1000, 650);
-  expect(await pixel(page, 600, 400)).toEqual([58, 59, 67]);
+  await expect.poll(() => pixel(page, 600, 400)).toEqual([58, 59, 67]);
   await addNote(page, 540, 380, "Front");
-  expect((await pixel(page, 600, 410))[0]).toBeGreaterThan(220);
+  await expect.poll(async () => (await pixel(page, 600, 410))[0]).toBeGreaterThan(220);
   await page.getByRole("button", { name: "Send to back" }).click();
   await page.mouse.click(1000, 650);
   await expect.poll(() => pixel(page, 600, 410)).toEqual([58, 59, 67]);

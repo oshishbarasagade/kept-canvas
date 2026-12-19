@@ -18,7 +18,7 @@ const GROUPS: [string, [string, string][]][] = [
   [
     "Arrange",
     [
-      ["Select several", "Shift click or drag"],
+      ["Select several", "Drag or Shift click"],
       ["Select all", `${mod} A`],
       ["Move without snapping", `${mod} drag`],
       ["Nudge", "Arrow keys"],
@@ -28,7 +28,7 @@ const GROUPS: [string, [string, string][]][] = [
   [
     "View",
     [
-      ["Pan", "Drag or Space"],
+      ["Pan", "Scroll or Space drag"],
       ["Zoom", `${mod} scroll`],
       ["Fit to screen", "Shift 1"],
       ["Zoom to 100%", `${mod} 0`],

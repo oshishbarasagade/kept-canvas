@@ -25,11 +25,11 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 
 | Action | How |
 | --- | --- |
-| Pan | Drag empty canvas, scroll, hold Space, or use the middle mouse button |
+| Pan | Scroll, hold Space and drag, or drag with the middle mouse button. One finger on touch screens |
 | Zoom | Ctrl/⌘ + scroll, pinch, or Ctrl/⌘ + `+` / `-` / `0` |
 | Add | Drop or paste files, or press `N` note, `T` text, `I` image, `M` video |
 | Edit text | Double-click, or Enter. On touch screens, tap a selected note |
-| Select several | Shift + click, Shift + drag on empty canvas, or Ctrl/⌘ + A |
+| Select several | Drag a box on empty canvas, Shift + click, or Ctrl/⌘ + A. Shift adds to the selection |
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
 | Move without snapping | Hold Ctrl/⌘ while dragging |
 | Bring to front, send to back | `]` and `[` |

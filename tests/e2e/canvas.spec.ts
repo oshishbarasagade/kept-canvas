@@ -78,7 +78,10 @@ test("panning and zooming never change element positions", async ({ page }) => {
 
   await page.getByRole("button", { name: "Reset zoom" }).click();
   await expect(page.getByRole("button", { name: "Reset zoom" })).toContainText("100%");
-  await drag(page, [900, 650], [800, 600]);
+  await page.mouse.move(900, 650);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(800, 600, { steps: 4 });
+  await page.mouse.up({ button: "middle" });
   await saved(page);
   expect(await readStore(page, "elements")).toMatchObject([{ x: 380, y: 270 }]);
 });

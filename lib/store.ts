@@ -60,7 +60,7 @@ type State = {
   dialog: "search" | "shortcuts" | "settings" | null;
   importing: ImportSource | null;
   folder: FolderState | null;
-  /** True while something is being dragged or resized. */
+  /** True while items are dragged or resized, or a selection box is drawn. */
   moving: boolean;
   /** Lines that show what a moving item is aligned with. */
   guides: Guide[];

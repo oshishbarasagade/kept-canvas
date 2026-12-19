@@ -17,7 +17,7 @@ const ACTIONS: { label: string; key: string; icon: LucideIcon; run: () => void }
 
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
-/** Actions for the selected items. Sits above them, or inside when there is no room. */
+/** Actions for the selected items. Sits above them, else below, else inside at the top. */
 export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect }) {
   const screen = useStore((s) => s.screen);
   const [coloring, setColoring] = useState(false);
@@ -30,7 +30,9 @@ export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect
   const left = frame.x + frame.width / 2 - width / 2;
   const roomAbove = frame.y - 54 > TOP_BAR;
   const x = Math.max(76, Math.min(left, screen.width - width - 12));
-  const y = roomAbove ? frame.y - 54 : Math.max(frame.y, TOP_BAR) + 12;
+  const below = frame.y + frame.height + 14;
+  const roomBelow = below > TOP_BAR && below + 40 < screen.height - 56;
+  const y = roomAbove ? frame.y - 54 : roomBelow ? below : Math.max(frame.y, TOP_BAR) + 12;
   const tip = `tip left-1/2 -translate-x-1/2 ${roomAbove ? "bottom-full mb-2.5" : "top-full mt-2.5"}`;
   const color = notes[0]?.color ?? "paper";
 

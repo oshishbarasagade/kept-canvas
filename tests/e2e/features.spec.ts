@@ -121,15 +121,36 @@ test("pasted text becomes a note, but not while typing", async ({ page, context 
   expect(await texts(page)).toEqual(["From another appFrom another app"]);
 });
 
-test("shift and drag selects everything the box touches", async ({ page }) => {
+test("dragging the mouse on empty canvas selects what the box touches", async ({ page }) => {
   await addNote(page, 300, 300, "One");
   await addNote(page, 700, 300, "Two");
   await addNote(page, 500, 620, "Three");
   await page.mouse.click(1000, 600);
-  await page.keyboard.down("Shift");
-  await drag(page, [160, 120], [620, 260]);
-  await page.keyboard.up("Shift");
+
+  await page.mouse.move(160, 120);
+  await page.mouse.down();
+  await page.mouse.move(400, 260, { steps: 4 });
+  await expect(page.getByTestId("box")).toBeVisible();
+  // Items react while the box is still being drawn, and are let go again.
+  await expect(page.getByRole("toolbar", { name: "Selected items" })).toHaveCount(0);
+  const first = await frame(page);
+  await page.mouse.move(620, 260, { steps: 4 });
+  expect((await frame(page)).width).toBeGreaterThan(first.width + 300);
+  await page.mouse.move(400, 260, { steps: 4 });
+  expect((await frame(page)).width).toBe(first.width);
+  await page.mouse.up();
   await expect(page.getByTestId("box")).toHaveCount(0);
+  await expect(page.getByRole("toolbar", { name: "Selected items" })).toBeVisible();
+
+  // Shift adds to the selection. A plain click on empty canvas ends it.
+  await page.keyboard.down("Shift");
+  await drag(page, [860, 160], [700, 250]);
+  await page.keyboard.up("Shift");
+  expect((await frame(page)).width).toBeGreaterThan(first.width + 300);
+  await page.mouse.click(1000, 600);
+  await expect(page.getByTestId("selection")).toHaveCount(0);
+
+  await drag(page, [160, 120], [620, 260]);
   await page.keyboard.press("Delete");
   await saved(page);
   expect(await texts(page)).toEqual(["Three"]);

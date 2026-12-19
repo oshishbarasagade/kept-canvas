@@ -202,6 +202,7 @@ export function Canvas() {
     gesture.current = null;
     setPanning(false);
     setBox(null);
+    if (g?.kind === "box") useStore.setState({ moving: false });
     if (g?.kind !== "move") return;
     recordHistory(Object.fromEntries(g.els.map((el) => [el.id, el])));
     useStore.setState({ moving: false, guides: [] });
@@ -239,6 +240,7 @@ export function Canvas() {
   }
 
   function drawBox(g: Extract<Gesture, { kind: "box" }>, p: Point) {
+    if (!box && Math.hypot(p.x - g.start.x, p.y - g.start.y) < DRAG_THRESHOLD) return;
     const { elements, viewport } = getState();
     const rect = {
       x: Math.min(g.start.x, p.x),
@@ -253,6 +255,7 @@ export function Canvas() {
     };
     const touched = Object.values(elements).filter((el) => intersects(el, area)).map((el) => el.id);
     setBox(rect);
+    useStore.setState({ moving: true });
     select([...new Set([...g.before, ...touched])]);
   }
 
@@ -277,12 +280,11 @@ export function Canvas() {
     }
     const hit = hitTest(Object.values(elements), toWorld(p, viewport));
     if (!hit) {
-      if (event.shiftKey) {
-        gesture.current = { kind: "box", start: p, before: selection };
-        return;
-      }
-      select([]);
-      return startPan(p);
+      if (!event.shiftKey) select([]);
+      // A finger has no wheel or space bar, so it pans. A mouse or pen draws a selection box.
+      if (event.pointerType === "touch") return startPan(p);
+      gesture.current = { kind: "box", start: p, before: event.shiftKey ? selection : [] };
+      return;
     }
     const wasSelected = selection.includes(hit.id);
     if (event.shiftKey) {
@@ -405,7 +407,7 @@ export function Canvas() {
       {box && (
         <div
           data-testid="box"
-          className="pointer-events-none absolute top-0 left-0 rounded-[3px] border border-ink/60 bg-ink/[0.06]"
+          className="pointer-events-none absolute top-0 left-0 border border-white/[0.14] bg-white/[0.07]"
           style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, height: box.height }}
         />
       )}

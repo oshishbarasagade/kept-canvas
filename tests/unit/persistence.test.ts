@@ -1,5 +1,6 @@
+import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadWorkspace, purgeUnusedAssets, saveMedia } from "@/lib/db";
+import { loadElements, loadWorkspace, purgeUnusedAssets, saveMedia, WorkspaceDB } from "@/lib/db";
 import { createSaver, type SaveStatus } from "@/lib/saver";
 import { asset, freshDb, media, note } from "./helpers";
 
@@ -90,11 +91,11 @@ describe("autosave", () => {
     const { db, saver } = setup({ retryDelay: 10_000 });
     vi.spyOn(db.settings, "bulkPut").mockRejectedValueOnce(new Error("disk"));
     saver.queue({ a: note("a") });
-    saver.queueSettings({ canvasName: "Trip" });
+    saver.queueSettings({ workspaceName: "Trip" });
     expect(await saver.flush()).toBe(false);
     expect(await db.elements.count()).toBe(0);
     expect(await saver.flush()).toBe(true);
-    expect((await loadWorkspace(db)).settings.canvasName).toBe("Trip");
+    expect((await loadWorkspace(db)).settings.workspaceName).toBe("Trip");
   });
 });
 
@@ -125,11 +126,47 @@ describe("media storage", () => {
   });
 });
 
-it("restores elements and settings, with defaults for the rest", async () => {
-  const db = freshDb();
-  await db.elements.bulkPut([note("a"), note("b")]);
-  await db.settings.bulkPut([{ key: "viewport", value: { x: 5, y: 6, zoom: 2 } }, { key: "unknown", value: 1 }]);
-  const { elements, settings } = await loadWorkspace(db);
-  expect(elements).toHaveLength(2);
-  expect(settings).toEqual({ workspaceName: "My Workspace", canvasName: "My Canvas", wheelMode: "pan", viewport: { x: 5, y: 6, zoom: 2 } });
+describe("loading", () => {
+  it("creates a first canvas for a new workspace, once", async () => {
+    const db = freshDb();
+    const first = await loadWorkspace(db);
+    expect(first.canvases).toMatchObject([{ name: "My Canvas" }]);
+    expect((await loadWorkspace(db)).canvas.id).toBe(first.canvas.id);
+  });
+
+  it("opens the last canvas with only its own items", async () => {
+    const db = freshDb();
+    const canvas = (id: string, createdAt: number) => ({ id, name: id, createdAt, viewport: { x: 1, y: 2, zoom: 1 } });
+    await db.canvases.bulkPut([canvas("c2", 2), canvas("c1", 1)]);
+    await db.elements.bulkPut([note("a"), note("b", { canvasId: "c2" })]);
+    await db.settings.bulkPut([{ key: "currentCanvasId", value: "c2" }, { key: "unknown", value: 1 }]);
+    const { canvases, canvas: current, elements, settings } = await loadWorkspace(db);
+    expect(canvases.map((c) => c.id)).toEqual(["c1", "c2"]);
+    expect(current.id).toBe("c2");
+    expect(elements.map((e) => e.id)).toEqual(["b"]);
+    expect(settings).toEqual({ workspaceName: "My Workspace", wheelMode: "pan", currentCanvasId: "c2" });
+  });
+
+  it("upgrades a workspace from before there were several canvases", async () => {
+    const name = "upgrade-test";
+    const old = new Dexie(name);
+    old.version(1).stores({ elements: "id, assetId", assets: "id", settings: "key" });
+    const { canvasId: _, ...legacy } = note("a", { text: "from version 1" });
+    await old.table("elements").add(legacy);
+    await old.table("assets").add(asset("pic"));
+    await old.table("settings").bulkAdd([
+      { key: "canvasName", value: "Trip" },
+      { key: "workspaceName", value: "Studio" },
+      { key: "viewport", value: { x: 5, y: 6, zoom: 2 } },
+    ]);
+    old.close();
+
+    const db = new WorkspaceDB(name);
+    const { canvas, elements, settings } = await loadWorkspace(db);
+    expect(canvas).toEqual({ id: "main", name: "Trip", createdAt: 0, viewport: { x: 5, y: 6, zoom: 2 } });
+    expect(elements).toEqual([{ ...legacy, canvasId: "main" }]);
+    expect(settings.workspaceName).toBe("Studio");
+    expect(await db.assets.count()).toBe(1);
+    expect(await loadElements(db, "main")).toHaveLength(1);
+  });
 });

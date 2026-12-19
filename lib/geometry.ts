@@ -63,7 +63,11 @@ export function hitTest(elements: Iterable<CanvasElement>, p: Point): CanvasElem
 }
 
 /** Viewport that frames `r`, never magnifying past 100%. */
-export function fitRect(r: Rect, screen: Size, padding = 96): Viewport {
+export function fitRect(
+  r: Rect,
+  screen: Size,
+  padding = Math.min(96, screen.width * 0.08),
+): Viewport {
   const zoom = clamp(
     Math.min(
       Math.max(screen.width - padding * 2, 80) / r.width,
@@ -131,4 +135,56 @@ export function layoutAround(sizes: Size[], center: Point, gap = 24, perRow = 4)
   }
   const total = y - gap;
   return rects.map((r) => ({ ...r, x: r.x + center.x, y: r.y + center.y - total / 2 }));
+}
+
+/** A line at `at` on the given axis, reaching from `from` to `to` on the other one. */
+export type Guide = { axis: "x" | "y"; at: number; from: number; to: number };
+
+const edges = (start: number, size: number) => [start, start + size / 2, start + size];
+
+/**
+ * Aligns the edges and centre of a moving box with those of other boxes.
+ * Returns the correction to apply and the lines to show for it.
+ */
+export function snap(box: Rect, others: Rect[], threshold: number) {
+  const shift = { x: 0, y: 0 };
+  for (const [axis, size] of [["x", "width"], ["y", "height"]] as const) {
+    let best = threshold;
+    for (const other of others) {
+      for (const a of edges(box[axis], box[size])) {
+        for (const b of edges(other[axis], other[size])) {
+          if (Math.abs(b - a) >= best) continue;
+          best = Math.abs(b - a);
+          shift[axis] = b - a;
+        }
+      }
+    }
+  }
+
+  const moved = { ...box, x: box.x + shift.x, y: box.y + shift.y };
+  const guides = new Map<string, Guide>();
+  for (const [axis, size, cross, crossSize] of [
+    ["x", "width", "y", "height"],
+    ["y", "height", "x", "width"],
+  ] as const) {
+    for (const other of others) {
+      const aligned = edges(moved[axis], moved[size]).filter((at) =>
+        edges(other[axis], other[size]).some((b) => Math.abs(b - at) < 0.01),
+      );
+      // With both edges in line, the centre is too. A third line would only cross the content.
+      const lines = aligned.length === 3 ? [aligned[0]!, aligned[2]!] : aligned;
+      for (const at of lines) {
+        const key = `${axis}${at.toFixed(2)}`;
+        const line = guides.get(key);
+        const from = Math.min(moved[cross], other[cross], line?.from ?? Infinity);
+        const to = Math.max(
+          moved[cross] + moved[crossSize],
+          other[cross] + other[crossSize],
+          line?.to ?? -Infinity,
+        );
+        guides.set(key, { axis, at, from, to });
+      }
+    }
+  }
+  return { ...shift, guides: [...guides.values()] };
 }

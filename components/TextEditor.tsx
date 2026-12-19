@@ -1,7 +1,7 @@
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { FONT, fit, LINE_HEIGHT, NOTE } from "@/lib/measure";
 import { endEdit, updateLive, useStore } from "@/lib/store";
-import { COLORS } from "./ElementNodes";
+import { COLORS, paperOf } from "@/lib/style";
 
 /** A plain text field placed exactly over the note or text being edited. */
 export function TextEditor() {
@@ -40,7 +40,7 @@ function Editor({ id }: { id: string }) {
     // Same glyph spacing as on the canvas, so nothing shifts when editing starts.
     textRendering: "geometricPrecision",
     whiteSpace: hugging ? "pre" : "pre-wrap",
-    color: isNote ? COLORS.paperInk : COLORS.ink,
+    color: el.type === "note" ? paperOf(el).ink : COLORS.ink,
   };
 
   return (

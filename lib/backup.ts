@@ -5,29 +5,40 @@ import {
   type Asset,
   type AssetMeta,
   type CanvasElement,
-  type Changes,
+  type AssetKind,
+  type CanvasInfo,
+  DEFAULT_CANVAS_NAME,
   DEFAULT_SETTINGS,
+  FIRST_CANVAS_ID,
   isMedia,
+  NOTE_COLORS,
+  type NoteColor,
   type Settings,
+  START_VIEW,
+  type Viewport,
 } from "./types";
 
 export const FORMAT = "kept-backup";
-export const SCHEMA_VERSION = 1;
+/** Version 2 added canvases.json. Version 1 backups can still be imported. */
+export const SCHEMA_VERSION = 2;
 /** JSZip builds archives in memory, and browsers cap a single buffer near 2 GB. */
 export const MAX_BACKUP_BYTES = 1.7 * 1024 ** 3;
 
-type AssetEntry = AssetMeta & { path: string };
+export type AssetEntry = AssetMeta & { path: string };
 
-type Manifest = {
+export type Manifest = {
   format: typeof FORMAT;
   schemaVersion: number;
   createdAt: string;
-  counts: { elements: number; images: number; videos: number };
+  /** Changes with every write to a connected folder, to notice writes by others. */
+  revision?: string;
+  counts: { canvases: number; elements: number; images: number; videos: number };
   assets: AssetEntry[];
 };
 
 export type Backup = {
   createdAt: string;
+  canvases: CanvasInfo[];
   elements: CanvasElement[];
   settings: Settings;
   assets: Asset[];
@@ -37,9 +48,29 @@ export class BackupError extends Error {}
 
 const loadZip = async () => (await import("jszip")).default;
 
+export function createManifest(
+  elements: CanvasElement[],
+  canvases: CanvasInfo[],
+  assets: AssetEntry[],
+): Manifest {
+  return {
+    format: FORMAT,
+    schemaVersion: SCHEMA_VERSION,
+    createdAt: new Date().toISOString(),
+    counts: {
+      canvases: canvases.length,
+      elements: elements.length,
+      images: assets.filter((a) => a.kind === "image").length,
+      videos: assets.filter((a) => a.kind === "video").length,
+    },
+    assets,
+  };
+}
+
 export async function createBackup(
   db: WorkspaceDB,
   elements: CanvasElement[],
+  canvases: CanvasInfo[],
   settings: Settings,
 ): Promise<{ blob: Blob; skipped: number }> {
   const JSZip = await loadZip();
@@ -69,19 +100,10 @@ export async function createBackup(
   }
 
   const kept = elements.filter((el) => !isMedia(el) || stored.has(el.assetId));
-  const manifest: Manifest = {
-    format: FORMAT,
-    schemaVersion: SCHEMA_VERSION,
-    createdAt: new Date().toISOString(),
-    counts: {
-      elements: kept.length,
-      images: entries.filter((a) => a.kind === "image").length,
-      videos: entries.filter((a) => a.kind === "video").length,
-    },
-    assets: entries,
-  };
+  const manifest = createManifest(kept, canvases, entries);
   const json = (value: unknown) => JSON.stringify(value, null, 2);
   zip.file("manifest.json", json(manifest));
+  zip.file("canvases.json", json(canvases));
   zip.file("elements.json", json(kept));
   zip.file("settings.json", json(settings));
   zip.folder("assets/images");
@@ -134,22 +156,29 @@ const isNumber = (v: unknown): v is number => typeof v === "number" && Number.is
 const isPositive = (v: unknown): v is number => isNumber(v) && v > 0;
 const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
 
-function parseElement(raw: unknown, assets: Map<string, Asset>): CanvasElement {
+/** Checks an item from outside the app. `kindOf` looks up the media it may refer to. */
+export function parseElement(
+  raw: unknown,
+  kindOf: (assetId: string) => AssetKind | undefined,
+  canvasId?: string,
+): CanvasElement {
   const bad = new BackupError("This backup contains an invalid canvas item, so nothing was imported.");
   if (!isObject(raw)) throw bad;
   const { id, x, y, width, height, z } = raw;
-  if (!isId(id) || !isNumber(x) || !isNumber(y) || !isPositive(width) || !isPositive(height) || !isNumber(z)) {
+  const canvas = canvasId ?? raw.canvasId;
+  if (!isId(id) || !isId(canvas) || !isNumber(x) || !isNumber(y) || !isPositive(width) || !isPositive(height) || !isNumber(z)) {
     throw bad;
   }
-  const base = { id, x, y, width, height, z };
+  const base = { id, canvasId: canvas, x, y, width, height, z };
   if (raw.type === "note" && typeof raw.text === "string") {
-    return { ...base, type: "note", text: raw.text };
+    const color = NOTE_COLORS.includes(raw.color as NoteColor) && { color: raw.color as NoteColor };
+    return { ...base, type: "note", text: raw.text, ...color };
   }
   if (raw.type === "text" && typeof raw.text === "string" && isPositive(raw.fontSize)) {
     return { ...base, type: "text", text: raw.text, fontSize: raw.fontSize, autoWidth: raw.autoWidth === true };
   }
   if ((raw.type === "image" || raw.type === "video") && typeof raw.assetId === "string") {
-    if (assets.get(raw.assetId)?.kind !== raw.type) {
+    if (kindOf(raw.assetId) !== raw.type) {
       throw new BackupError("This backup is missing some of its media files, so nothing was imported.");
     }
     const animated = raw.animated === true ? { animated: true } : {};
@@ -162,26 +191,56 @@ function parseSettings(raw: unknown): Settings {
   const s = { ...DEFAULT_SETTINGS };
   if (!isObject(raw)) return s;
   if (typeof raw.workspaceName === "string") s.workspaceName = raw.workspaceName.slice(0, 60) || s.workspaceName;
-  if (typeof raw.canvasName === "string") s.canvasName = raw.canvasName.slice(0, 60) || s.canvasName;
   if (raw.wheelMode === "pan" || raw.wheelMode === "zoom") s.wheelMode = raw.wheelMode;
-  const v = raw.viewport;
-  if (isObject(v) && isNumber(v.x) && isNumber(v.y) && isPositive(v.zoom)) {
-    s.viewport = { x: v.x, y: v.y, zoom: v.zoom };
-  }
+  if (isId(raw.currentCanvasId)) s.currentCanvasId = raw.currentCanvasId;
   return s;
 }
 
-async function readJson(zip: JSZipType, name: string): Promise<unknown> {
-  const file = zip.file(name);
-  if (!file) throw new BackupError(`This file isn’t a Kept backup: ${name} is missing.`);
+const parseName = (v: unknown) => (typeof v === "string" && v.trim().slice(0, 60)) || DEFAULT_CANVAS_NAME;
+
+function parseViewport(v: unknown): Viewport {
+  if (!isObject(v) || !isNumber(v.x) || !isNumber(v.y) || !isPositive(v.zoom)) return START_VIEW;
+  return { x: v.x, y: v.y, zoom: v.zoom };
+}
+
+function parseCanvases(raw: unknown): CanvasInfo[] {
+  const list = Array.isArray(raw) ? raw : [];
+  const canvases = list.flatMap((c): CanvasInfo[] =>
+    isObject(c) && isId(c.id)
+      ? [
+          {
+            id: c.id,
+            name: parseName(c.name),
+            createdAt: isNumber(c.createdAt) ? c.createdAt : 0,
+            viewport: parseViewport(c.viewport),
+          },
+        ]
+      : [],
+  );
+  const unique = new Set(canvases.map((c) => c.id)).size;
+  if (!list.length || canvases.length !== list.length || unique !== list.length) {
+    throw new BackupError("The backup is damaged: its list of canvases is invalid.");
+  }
+  return canvases;
+}
+
+/** Where a backup is read from: a ZIP file or a connected folder. */
+export type BackupSource = {
+  /** Null if there is no such file. */
+  text(path: string): Promise<string | null>;
+  blob(path: string): Promise<Blob | null>;
+};
+
+async function readJson(source: BackupSource, name: string): Promise<unknown> {
+  const text = await source.text(name);
+  if (text === null) throw new BackupError(`This isn’t a Kept backup: ${name} is missing.`);
   try {
-    return JSON.parse(await file.async("string"));
+    return JSON.parse(text);
   } catch {
     throw new BackupError(`The backup is damaged: ${name} can’t be read.`);
   }
 }
 
-/** Reads and checks the whole archive. Nothing is written to the database here. */
 export async function readBackup(file: Blob): Promise<Backup> {
   if (file.size > MAX_BACKUP_BYTES * 1.1) {
     throw new BackupError("This file is too large for the browser to open.");
@@ -193,16 +252,32 @@ export async function readBackup(file: Blob): Promise<Backup> {
   } catch {
     throw new BackupError("This file isn’t a valid ZIP archive, or it is damaged.");
   }
+  return parseBackup({
+    text: async (path) => (await zip.file(path)?.async("string")) ?? null,
+    async blob(path) {
+      const bytes = await zip.file(path)?.async("arraybuffer");
+      return bytes ? new Blob([bytes]) : null;
+    },
+  });
+}
 
-  const manifest = await readJson(zip, "manifest.json");
+/** Reads and checks a whole backup. Nothing is written to the database here. */
+export async function parseBackup(source: BackupSource): Promise<Backup> {
+  const manifest = await readJson(source, "manifest.json");
   if (!isObject(manifest) || manifest.format !== FORMAT || !isNumber(manifest.schemaVersion)) {
-    throw new BackupError("This ZIP isn’t a Kept backup.");
+    throw new BackupError("This isn’t a Kept backup.");
   }
   if (manifest.schemaVersion > SCHEMA_VERSION) {
     throw new BackupError("This backup was made with a newer version of Kept. Update the app, then try again.");
   }
-  const rawElements = await readJson(zip, "elements.json");
-  const rawSettings = await readJson(zip, "settings.json");
+  const rawElements = await readJson(source, "elements.json");
+  const rawSettings = await readJson(source, "settings.json");
+  // Version 1 had a single canvas, whose name and view were part of the settings.
+  const single = manifest.schemaVersion < 2;
+  const old = isObject(rawSettings) ? rawSettings : {};
+  const canvases = single
+    ? [{ id: FIRST_CANVAS_ID, name: parseName(old.canvasName), createdAt: 0, viewport: parseViewport(old.viewport) }]
+    : parseCanvases(await readJson(source, "canvases.json"));
   if (!Array.isArray(rawElements) || !Array.isArray(manifest.assets)) {
     throw new BackupError("The backup is damaged: its contents have the wrong format.");
   }
@@ -219,10 +294,10 @@ export async function readBackup(file: Blob): Promise<Backup> {
       throw new BackupError("The backup is damaged: its media list is invalid.");
     }
     const name = typeof entry.name === "string" ? entry.name.slice(0, 255) : entry.id;
-    const bytes = await zip.file(entry.path)?.async("arraybuffer");
-    if (!bytes) throw new BackupError(`The backup is incomplete: “${name}” is missing.`);
-    const type = await sniff(new Blob([bytes]));
-    if (!type || type.kind !== entry.kind || bytes.byteLength !== entry.size) {
+    const data = await source.blob(entry.path);
+    if (!data) throw new BackupError(`The backup is incomplete: “${name}” is missing.`);
+    const type = await sniff(data);
+    if (!type || type.kind !== entry.kind || data.size !== entry.size) {
       throw new BackupError(`The backup is damaged: “${name}” isn’t a valid media file.`);
     }
     assets.set(entry.id, {
@@ -230,19 +305,27 @@ export async function readBackup(file: Blob): Promise<Backup> {
       kind: type.kind,
       name,
       mime: type.mime,
-      size: bytes.byteLength,
+      size: data.size,
       width: entry.width,
       height: entry.height,
-      blob: new Blob([bytes], { type: type.mime }),
+      blob: data.slice(0, data.size, type.mime),
     });
   }
 
-  const elements = rawElements.map((raw) => parseElement(raw, assets));
+  const kindOf = (id: string) => assets.get(id)?.kind;
+  const elements = rawElements.map((raw) =>
+    parseElement(raw, kindOf, single ? FIRST_CANVAS_ID : undefined),
+  );
+  const canvasIds = new Set(canvases.map((c) => c.id));
+  if (elements.some((el) => !canvasIds.has(el.canvasId))) {
+    throw new BackupError("The backup is damaged: an item belongs to an unknown canvas.");
+  }
   if (new Set(elements.map((el) => el.id)).size !== elements.length) {
     throw new BackupError("The backup is damaged: it lists the same item twice.");
   }
   return {
     createdAt: typeof manifest.createdAt === "string" ? manifest.createdAt : "",
+    canvases,
     elements,
     settings: parseSettings(rawSettings),
     assets: [...assets.values()],
@@ -253,29 +336,29 @@ export type RestoreMode = "merge" | "replace";
 
 /**
  * Writes a checked backup in a single transaction, so it lands completely or not at all.
- * - merge: adds what is missing. Items already on the canvas are never touched.
- * - replace: the canvas becomes the backup. Replaced media stays until the next launch for undo.
+ * - merge: adds missing canvases and items. Whatever exists already is never touched.
+ * - replace: the workspace becomes the backup. Replaced media stays until the next launch for undo.
  */
 export async function restoreBackup(
   db: WorkspaceDB,
   backup: Backup,
   mode: RestoreMode,
-): Promise<{ changes: Changes; settings: Settings | null; added: number; skipped: number }> {
-  return db.transaction("rw", db.elements, db.assets, db.settings, async () => {
-    const current = await db.elements.toArray();
-    const currentIds = new Set(current.map((el) => el.id));
-    const changes: Changes = {};
-
+): Promise<{ added: CanvasElement[]; skipped: number }> {
+  return db.transaction("rw", db.elements, db.assets, db.canvases, db.settings, async () => {
     let incoming = backup.elements;
     if (mode === "merge") {
+      const current = await db.elements.toArray();
+      const ids = new Set(current.map((el) => el.id));
       const top = current.reduce((max, el) => Math.max(max, el.z), 0);
-      incoming = incoming
-        .filter((el) => !currentIds.has(el.id))
-        .map((el) => ({ ...el, z: el.z + top }));
+      incoming = incoming.filter((el) => !ids.has(el.id)).map((el) => ({ ...el, z: el.z + top }));
+      const known = new Set(await db.canvases.toCollection().primaryKeys());
+      await db.canvases.bulkPut(backup.canvases.filter((c) => !known.has(c.id)));
     } else {
-      for (const id of currentIds) changes[id] = null;
       await db.elements.clear();
-      await db.settings.bulkPut(Object.entries(backup.settings).map(([key, value]) => ({ key, value })));
+      await db.canvases.clear();
+      await db.canvases.bulkPut(backup.canvases);
+      const rows = Object.entries(backup.settings).map(([key, value]) => ({ key, value }));
+      await db.settings.bulkPut(rows);
     }
 
     const needed = new Set(incoming.filter(isMedia).map((el) => el.assetId));
@@ -292,18 +375,11 @@ export async function restoreBackup(
       if (same) renamed.set(asset.id, id);
       await db.assets.put({ ...asset, id });
     }
-    incoming = incoming.map((el) =>
+    const added = incoming.map((el) =>
       isMedia(el) && renamed.has(el.assetId) ? { ...el, assetId: renamed.get(el.assetId)! } : el,
     );
-
-    await db.elements.bulkPut(incoming);
-    for (const el of incoming) changes[el.id] = el;
-    return {
-      changes,
-      settings: mode === "replace" ? backup.settings : null,
-      added: incoming.length,
-      skipped: backup.elements.length - incoming.length,
-    };
+    await db.elements.bulkPut(added);
+    return { added, skipped: backup.elements.length - added.length };
   });
 }
 

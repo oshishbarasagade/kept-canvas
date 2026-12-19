@@ -1,24 +1,55 @@
 import { create } from "zustand";
-import { boundsOf, centerOf, fitRect, intersects, visibleWorld, zoomAt } from "./geometry";
+import {
+  boundsOf,
+  centerOf,
+  fitRect,
+  type Guide,
+  intersects,
+  visibleWorld,
+  zoomAt,
+} from "./geometry";
 import type { SaveStatus } from "./saver";
 import {
   type CanvasElement,
+  type CanvasInfo,
   type Changes,
   DEFAULT_SETTINGS,
   type Point,
   type Settings,
   type Size,
+  START_VIEW,
   type Viewport,
 } from "./types";
 
 export type Tool = "select" | "note" | "text" | "image" | "video";
-export type Toast = { id: number; message: string; action?: { label: string; run: () => void } };
+export type Toast = {
+  id: number;
+  message: string;
+  action?: { label: string; run: () => void };
+  /** The action would undo later work, so the message goes away with the next change. */
+  untilChange?: boolean;
+};
 
-type HistoryEntry = { before: Changes; after: Changes };
+export type HistoryEntry = { before: Changes; after: Changes };
 const HISTORY_LIMIT = 100;
+
+export type FolderState = {
+  name: string;
+  status: "syncing" | "synced" | "paused" | "conflict" | "error";
+  syncedAt?: number;
+  message?: string;
+};
+
+/** What the import dialog is about: a ZIP file, or the contents of a folder. */
+export type ImportSource =
+  | { kind: "file"; file: File }
+  | { kind: "folder"; handle: FileSystemDirectoryHandle };
 
 type State = {
   ready: boolean;
+  canvases: CanvasInfo[];
+  /** The open canvas. `elements` holds only its items. */
+  canvasId: string;
   elements: Record<string, CanvasElement>;
   selection: string[];
   /** Note or text being typed in. */
@@ -26,28 +57,39 @@ type State = {
   /** The one video that may play sound. */
   soundId: string | null;
   tool: Tool;
+  dialog: "search" | "shortcuts" | "settings" | null;
+  importing: ImportSource | null;
+  folder: FolderState | null;
   /** True while something is being dragged or resized. */
   moving: boolean;
+  /** Lines that show what a moving item is aligned with. */
+  guides: Guide[];
   viewport: Viewport;
   screen: Size;
-  settings: Omit<Settings, "viewport">;
+  settings: Omit<Settings, "currentCanvasId">;
   saveStatus: SaveStatus;
   past: HistoryEntry[];
   future: HistoryEntry[];
   toasts: Toast[];
 };
 
-const { viewport: initialViewport, ...initialSettings } = DEFAULT_SETTINGS;
+const { currentCanvasId: _, ...initialSettings } = DEFAULT_SETTINGS;
 
 export const initialState: State = {
   ready: false,
+  canvases: [],
+  canvasId: "",
   elements: {},
   selection: [],
   editingId: null,
   soundId: null,
   tool: "select",
+  dialog: null,
+  importing: null,
+  folder: null,
   moving: false,
-  viewport: initialViewport,
+  guides: [],
+  viewport: START_VIEW,
   screen: { width: 0, height: 0 },
   settings: initialSettings,
   saveStatus: "saved",
@@ -63,12 +105,15 @@ const set = useStore.setState;
 /** Connected at startup. Keeps the store free of database code. */
 type Persist = {
   elements: (changes: Changes, immediate: boolean) => void;
-  settings: (patch: Partial<Settings>, quiet: boolean) => void;
+  settings: (patch: Partial<Settings>) => void;
+  view: (viewport: Viewport) => void;
 };
-let persist: Persist = { elements: () => {}, settings: () => {} };
+const nowhere: Persist = { elements: () => {}, settings: () => {}, view: () => {} };
+let persist = nowhere;
 export const connectPersistence = (p: Persist) => {
   persist = p;
 };
+export const disconnectPersistence = () => connectPersistence(nowhere);
 
 const sameElement = (a: CanvasElement | null | undefined, b: CanvasElement | null | undefined) =>
   a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
@@ -85,7 +130,10 @@ function applyToStore(changes: Changes) {
     const selection = s.selection.every((id) => elements[id])
       ? s.selection
       : s.selection.filter((id) => elements[id]);
-    return { elements, selection, editingId: alive(s.editingId), soundId: alive(s.soundId) };
+    const toasts = s.toasts.some((t) => t.untilChange)
+      ? s.toasts.filter((t) => !t.untilChange)
+      : s.toasts;
+    return { elements, selection, toasts, editingId: alive(s.editingId), soundId: alive(s.soundId) };
   });
 }
 
@@ -140,6 +188,11 @@ export function redo() {
 export const clearHistory = () => set({ past: [], future: [] });
 
 export const select = (selection: string[]) => set({ selection });
+export function setDialog(dialog: State["dialog"]) {
+  endEdit();
+  set({ dialog });
+}
+
 export const setTool = (tool: Tool) => set({ tool });
 
 export const topZ = () =>
@@ -185,10 +238,12 @@ export function endEdit() {
 // View
 let animation = 0;
 
+export const stopAnimation = () => cancelAnimationFrame(animation);
+
 export function setViewport(viewport: Viewport) {
   cancelAnimationFrame(animation);
   set({ viewport });
-  persist.settings({ viewport }, true);
+  persist.view(viewport);
 }
 
 export function animateViewport(target: Viewport, duration = 180) {
@@ -243,6 +298,19 @@ export function resetZoom() {
   animateViewport(target, 240);
 }
 
+/** Shows everything on the canvas, or the selection if there is one. */
+export function zoomToFit() {
+  const { elements, selection, screen } = getState();
+  const selected = selection.flatMap((id) => elements[id] ?? []);
+  const bounds = boundsOf(selected.length ? selected : Object.values(elements));
+  if (!bounds) return;
+  // Stay clear of the toolbar on the left and the bar at the top.
+  const inset = { left: 72, top: 44 };
+  const free = { width: screen.width - inset.left, height: screen.height - inset.top };
+  const view = fitRect(bounds, free);
+  animateViewport({ ...view, x: view.x + inset.left, y: view.y + inset.top }, 280);
+}
+
 /** Moves the view to `els` unless part of them is already visible. */
 export function reveal(els: CanvasElement[]) {
   const { viewport, screen } = getState();
@@ -255,18 +323,27 @@ export function reveal(els: CanvasElement[]) {
 
 // Settings and messages
 export function updateSettings(patch: Partial<State["settings"]>) {
+  dropStaleToasts();
   set((s) => ({ settings: { ...s.settings, ...patch } }));
-  persist.settings(patch, false);
+  persist.settings(patch);
 }
 
 let toastId = 0;
 
-export function toast(message: string, action?: Toast["action"], duration = action ? 12_000 : 5000) {
+export function toast(
+  message: string,
+  action?: Toast["action"],
+  { duration = action ? 12_000 : 5000, untilChange = false } = {},
+) {
   const id = ++toastId;
   // Only the latest three stay, so a bad batch of files never covers the canvas.
-  set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message), { id, message, action }].slice(-3) }));
+  set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message), { id, message, action, untilChange }].slice(-3) }));
   setTimeout(() => dismissToast(id), duration);
 }
+
+/** Withdraws offers to undo that would also undo what the user did since. */
+export const dropStaleToasts = () =>
+  set((s) => ({ toasts: s.toasts.filter((t) => !t.untilChange) }));
 
 export const dismissToast = (id: number) =>
   set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, fitRect, hitTest, layoutAround, MAX_ZOOM, MIN_SIZE, MIN_ZOOM, resizeRect, toScreen, toWorld, zoomAt } from "@/lib/geometry";
+import { boundsOf, fitRect, hitTest, layoutAround, MAX_ZOOM, MIN_SIZE, MIN_ZOOM, resizeRect, snap, toScreen, toWorld, zoomAt } from "@/lib/geometry";
 import { resizeElements } from "@/lib/resize";
 import { media, note } from "./helpers";
 
@@ -78,6 +78,31 @@ describe("resizing", () => {
 
   it("changes only the width with side handles", () => {
     expect(resizeRect({ x: 0, y: 0, width: 100, height: 50 }, "w", 30, 99, false)).toEqual({ x: 30, y: 0, width: 70, height: 50 });
+  });
+});
+
+describe("snapping", () => {
+  const other = { x: 100, y: 100, width: 100, height: 100 };
+
+  it("pulls the nearest edge into line and shows where", () => {
+    const result = snap({ x: 104, y: 300, width: 60, height: 40 }, [other], 6);
+    expect(result).toMatchObject({ x: -4, y: 0 });
+    expect(result.guides).toEqual([{ axis: "x", at: 100, from: 100, to: 340 }]);
+  });
+
+  it("aligns centres", () => {
+    const result = snap({ x: 133, y: 300, width: 40, height: 40 }, [other], 6);
+    expect(result.x).toBe(-3);
+    expect(result.guides).toMatchObject([{ axis: "x", at: 150 }]);
+  });
+
+  it("shows two lines, not three, for boxes of the same size", () => {
+    const { guides } = snap({ x: 102, y: 300, width: 100, height: 40 }, [other], 6);
+    expect(guides.map((g) => g.at)).toEqual([100, 200]);
+  });
+
+  it("leaves distant items alone", () => {
+    expect(snap({ x: 500, y: 500, width: 33, height: 33 }, [other], 6)).toEqual({ x: 0, y: 0, guides: [] });
   });
 });
 

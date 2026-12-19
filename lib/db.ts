@@ -1,12 +1,33 @@
 import Dexie, { type Table } from "dexie";
-import { type Asset, type CanvasElement, DEFAULT_SETTINGS, isMedia, type Settings } from "./types";
+import {
+  type Asset,
+  type CanvasElement,
+  type CanvasInfo,
+  DEFAULT_CANVAS_NAME,
+  DEFAULT_SETTINGS,
+  FIRST_CANVAS_ID,
+  isMedia,
+  type Settings,
+  START_VIEW,
+  type Viewport,
+} from "./types";
 
 export type SettingRow = { key: string; value: unknown };
+
+export type FolderRow = {
+  key: "folder";
+  handle: FileSystemDirectoryHandle;
+  /** Revisions this browser wrote or took over. Any other one comes from somewhere else. */
+  revisions: string[];
+};
 
 export class WorkspaceDB extends Dexie {
   elements!: Table<CanvasElement, string>;
   assets!: Table<Asset, string>;
+  canvases!: Table<CanvasInfo, string>;
   settings!: Table<SettingRow, string>;
+  /** The connected folder. Kept apart from the settings, which end up in backups. */
+  folder!: Table<FolderRow, "folder">;
 
   constructor(name = "kept") {
     // "strict" makes a transaction complete only after the data reached the disk,
@@ -17,22 +38,59 @@ export class WorkspaceDB extends Dexie {
       assets: "id",
       settings: "key",
     });
+    // Version 2 adds several canvases. Everything so far moves to the first one.
+    this.version(2)
+      .stores({ elements: "id, assetId, canvasId", canvases: "id", folder: "key" })
+      .upgrade(async (tx) => {
+        const settings = tx.table<SettingRow, string>("settings");
+        const name = (await settings.get("canvasName"))?.value as string | undefined;
+        const viewport = (await settings.get("viewport"))?.value as Viewport | undefined;
+        await tx.table<CanvasInfo>("canvases").add({
+          id: FIRST_CANVAS_ID,
+          name: name ?? DEFAULT_CANVAS_NAME,
+          createdAt: 0,
+          viewport: viewport ?? START_VIEW,
+        });
+        await tx.table("elements").toCollection().modify({ canvasId: FIRST_CANVAS_ID });
+        await settings.put({ key: "currentCanvasId", value: FIRST_CANVAS_ID });
+        await settings.bulkDelete(["canvasName", "viewport"]);
+      });
   }
 }
 
 export const db = new WorkspaceDB();
 
+export const newCanvas = (name: string): CanvasInfo => ({
+  id: crypto.randomUUID(),
+  name,
+  createdAt: Date.now(),
+  viewport: START_VIEW,
+});
+
+/** Canvases, settings and the items of the canvas that was open last. */
 export async function loadWorkspace(database: WorkspaceDB) {
-  const [elements, rows] = await database.transaction(
-    "r",
-    database.elements,
-    database.settings,
-    () => Promise.all([database.elements.toArray(), database.settings.toArray()]),
-  );
-  const settings = { ...DEFAULT_SETTINGS } as Record<string, unknown>;
-  for (const row of rows) if (row.key in settings) settings[row.key] = row.value;
-  return { elements, settings: settings as Settings };
+  const { elements, canvases, settings } = database;
+  return database.transaction("rw", elements, canvases, settings, async () => {
+    const list = (await canvases.toArray()).sort((a, b) => a.createdAt - b.createdAt);
+    if (!list.length) {
+      list.push(newCanvas(DEFAULT_CANVAS_NAME));
+      await canvases.bulkAdd(list);
+    }
+    const values = { ...DEFAULT_SETTINGS } as Record<string, unknown>;
+    for (const row of await settings.toArray()) if (row.key in values) values[row.key] = row.value;
+    const loaded = values as Settings;
+    const canvas = list.find((c) => c.id === loaded.currentCanvasId) ?? list[0]!;
+    return {
+      canvas,
+      canvases: list,
+      settings: loaded,
+      elements: await loadElements(database, canvas.id),
+    };
+  });
 }
+
+export const loadElements = (database: WorkspaceDB, canvasId: string) =>
+  database.elements.where("canvasId").equals(canvasId).toArray();
 
 /** Stores a media file and the element showing it together, or neither. */
 export async function saveMedia(database: WorkspaceDB, asset: Asset, element: CanvasElement) {

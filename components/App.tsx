@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getState, useStore } from "@/lib/store";
+import { startFolderSync } from "@/lib/folder-sync";
+import { getState, setDialog, useStore } from "@/lib/store";
 import { acquireTabLock } from "@/lib/tab-lock";
 import { openWorkspace, releaseWorkspace, saver } from "@/lib/workspace";
 import { Canvas } from "./Canvas";
+import { ImportDialog } from "./ImportDialog";
+import { SearchDialog } from "./SearchDialog";
+import { SettingsDialog } from "./SettingsDialog";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Toasts } from "./Toasts";
 import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
@@ -92,7 +97,10 @@ export function App() {
 
 function Workspace() {
   useShortcuts();
-  const title = useStore((s) => s.settings.canvasName);
+  const dialog = useStore((s) => s.dialog);
+  const importing = useStore((s) => s.importing);
+  useEffect(startFolderSync, []);
+  const title = useStore((s) => s.canvases.find((c) => c.id === s.canvasId)?.name);
   useEffect(() => {
     document.title = `${title} – Kept`;
   }, [title]);
@@ -104,6 +112,15 @@ function Workspace() {
       <Toolbar />
       <ZoomControl />
       <Toasts />
+      {dialog === "search" && <SearchDialog onClose={() => setDialog(null)} />}
+      {dialog === "settings" && <SettingsDialog onClose={() => setDialog(null)} />}
+      {importing && (
+        <ImportDialog
+          source={importing}
+          onClose={() => useStore.setState({ importing: null })}
+        />
+      )}
+      {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
     </main>
   );
 }

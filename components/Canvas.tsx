@@ -1,9 +1,11 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { Layer, Stage } from "react-konva";
-import { hitTest, toWorld, zoomAt } from "@/lib/geometry";
+import { copySelection, hasCopiedElements, pasteElements, pasteText } from "@/lib/actions";
+import { boundsOf, hitTest, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
 import { fitText, NOTE, TEXT } from "@/lib/measure";
 import {
   beginEdit,
+  deleteSelection,
   createAndEdit,
   endEdit,
   getState,
@@ -14,7 +16,7 @@ import {
   updateLive,
   useStore,
 } from "@/lib/store";
-import type { CanvasElement, Changes, Point, Viewport } from "@/lib/types";
+import type { CanvasElement, Changes, Point, Rect, Viewport } from "@/lib/types";
 import { addFiles } from "@/lib/workspace";
 import { ElementNodes } from "./ElementNodes";
 import { LiveMediaLayer, SoundButtons } from "./LiveMedia";
@@ -22,32 +24,28 @@ import { SelectionFrame } from "./SelectionFrame";
 import { TextEditor } from "./TextEditor";
 
 const DRAG_THRESHOLD = 4;
+/** Distance on screen at which a moving item snaps into line. */
+const SNAP_DISTANCE = 6;
 
 type Gesture =
   | { kind: "pan"; start: Point; viewport: Viewport }
   | { kind: "press"; start: Point; hit: CanvasElement; wasSelected: boolean }
-  | { kind: "move"; start: Point; origin: Changes; lifted: CanvasElement[] }
+  | { kind: "move"; start: Point; els: CanvasElement[]; others: Rect[] }
+  | { kind: "box"; start: Point; before: string[] }
   | { kind: "place"; tool: "note" | "text" }
   | { kind: "pinch"; distance: number; center: Point; viewport: Viewport };
 
 const isUi = (target: EventTarget) => (target as HTMLElement).closest("[data-ui]") !== null;
 
-/** The same elements, stacked above everything else. */
-function lift(els: CanvasElement[]): CanvasElement[] {
-  const ids = new Set(els.map((el) => el.id));
-  const others = Object.values(getState().elements).filter((el) => !ids.has(el.id));
-  const top = others.reduce((max, el) => Math.max(max, el.z), 0);
-  if (els.every((el) => el.z > top)) return els;
-  return [...els].sort((a, b) => a.z - b.z).map((el, i) => ({ ...el, z: top + i + 1 }));
-}
-
 function place(tool: "note" | "text", at: Point) {
   const id = crypto.randomUUID();
   const z = topZ() + 1;
+  const { canvasId } = getState();
   if (tool === "note") {
     const { width, height } = NOTE;
     createAndEdit({
       id,
+      canvasId,
       type: "note",
       x: at.x - width / 2,
       y: at.y - height / 2,
@@ -59,6 +57,7 @@ function place(tool: "note" | "text", at: Point) {
   } else {
     const el = fitText({
       id,
+      canvasId,
       type: "text",
       ...at,
       width: 0,
@@ -80,6 +79,7 @@ export function Canvas() {
   const lastTap = useRef({ id: "", time: 0 });
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
+  const [box, setBox] = useState<Rect | null>(null);
   const [dropping, setDropping] = useState(false);
   const tool = useStore((s) => s.tool);
   const isEmpty = useStore((s) => Object.keys(s.elements).length === 0);
@@ -158,20 +158,41 @@ export function Canvas() {
       const files = [...(event.dataTransfer?.files ?? [])];
       void addFiles(files, { x: event.clientX, y: event.clientY });
     };
-    const onPaste = (event: ClipboardEvent) => {
-      const files = [...(event.clipboardData?.files ?? [])];
-      if (!files.length || dialogOpen()) return;
+    const isTyping = (event: Event) =>
+      (event.target as HTMLElement).closest?.("input, textarea") != null;
+    const onCopy = (event: ClipboardEvent) => {
+      if (isTyping(event) || dialogOpen() || !event.clipboardData) return;
+      if (!copySelection(event.clipboardData)) return;
       event.preventDefault();
-      void addFiles(files, lastPointer.current ?? undefined);
+      if (event.type === "cut") deleteSelection();
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      const data = event.clipboardData;
+      if (!data || dialogOpen()) return;
+      const files = [...data.files];
+      const typing = isTyping(event);
+      const text = data.getData("text/plain");
+      if (typing && (text || !files.length)) return;
+      event.preventDefault();
+      const { screen, viewport } = getState();
+      const at = lastPointer.current ?? { x: screen.width / 2, y: screen.height / 2 };
+      if (hasCopiedElements(data)) void pasteElements(data, toWorld(at, viewport));
+      // Office apps add a picture of copied text. The text is what is wanted.
+      else if (files.length && !data.types.includes("text/rtf")) void addFiles(files, at);
+      else if (text.trim()) pasteText(text, toWorld(at, viewport));
     };
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);
     window.addEventListener("drop", onDrop);
+    window.addEventListener("copy", onCopy);
+    window.addEventListener("cut", onCopy);
     window.addEventListener("paste", onPaste);
     return () => {
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
+      window.removeEventListener("copy", onCopy);
+      window.removeEventListener("cut", onCopy);
       window.removeEventListener("paste", onPaste);
     };
   }, []);
@@ -180,9 +201,10 @@ export function Canvas() {
     const g = gesture.current;
     gesture.current = null;
     setPanning(false);
+    setBox(null);
     if (g?.kind !== "move") return;
-    recordHistory(g.origin);
-    useStore.setState({ moving: false });
+    recordHistory(Object.fromEntries(g.els.map((el) => [el.id, el])));
+    useStore.setState({ moving: false, guides: [] });
   }
 
   function startPan(p: Point) {
@@ -201,13 +223,37 @@ export function Canvas() {
     };
   }
 
-  function moveTo(g: Extract<Gesture, { kind: "move" }>, p: Point) {
+  function moveTo(g: Extract<Gesture, { kind: "move" }>, p: Point, free: boolean) {
     const { zoom } = getState().viewport;
-    const dx = (p.x - g.start.x) / zoom;
-    const dy = (p.y - g.start.y) / zoom;
+    let dx = (p.x - g.start.x) / zoom;
+    let dy = (p.y - g.start.y) / zoom;
+    const start = boundsOf(g.els)!;
+    const moved = { ...start, x: start.x + dx, y: start.y + dy };
+    const snapped = snap(moved, free ? [] : g.others, SNAP_DISTANCE / zoom);
+    dx += snapped.x;
+    dy += snapped.y;
     updateLive(
-      Object.fromEntries(g.lifted.map((el) => [el.id, { ...el, x: el.x + dx, y: el.y + dy }])),
+      Object.fromEntries(g.els.map((el) => [el.id, { ...el, x: el.x + dx, y: el.y + dy }])),
     );
+    useStore.setState({ guides: snapped.guides });
+  }
+
+  function drawBox(g: Extract<Gesture, { kind: "box" }>, p: Point) {
+    const { elements, viewport } = getState();
+    const rect = {
+      x: Math.min(g.start.x, p.x),
+      y: Math.min(g.start.y, p.y),
+      width: Math.abs(p.x - g.start.x),
+      height: Math.abs(p.y - g.start.y),
+    };
+    const area = {
+      ...toWorld(rect, viewport),
+      width: rect.width / viewport.zoom,
+      height: rect.height / viewport.zoom,
+    };
+    const touched = Object.values(elements).filter((el) => intersects(el, area)).map((el) => el.id);
+    setBox(rect);
+    select([...new Set([...g.before, ...touched])]);
   }
 
   function onPointerDown(event: ReactPointerEvent) {
@@ -231,7 +277,11 @@ export function Canvas() {
     }
     const hit = hitTest(Object.values(elements), toWorld(p, viewport));
     if (!hit) {
-      if (!event.shiftKey) select([]);
+      if (event.shiftKey) {
+        gesture.current = { kind: "box", start: p, before: selection };
+        return;
+      }
+      select([]);
       return startPan(p);
     }
     const wasSelected = selection.includes(hit.id);
@@ -270,17 +320,24 @@ export function Canvas() {
       const { elements, selection } = getState();
       if (!selection.includes(g.hit.id)) return;
       const els = selection.flatMap((id) => elements[id] ?? []);
+      const { viewport, screen } = getState();
+      const view = visibleWorld(viewport, screen);
       const move: Gesture = {
         kind: "move",
         start: g.start,
-        origin: Object.fromEntries(els.map((el) => [el.id, el])),
-        lifted: lift(els),
+        els,
+        // Aligning with something out of sight would only be confusing.
+        others: Object.values(elements).filter(
+          (el) => !selection.includes(el.id) && intersects(el, view),
+        ),
       };
       gesture.current = move;
       useStore.setState({ moving: true });
-      moveTo(move, p);
+      moveTo(move, p, event.ctrlKey || event.metaKey);
     } else if (g?.kind === "move") {
-      moveTo(g, p);
+      moveTo(g, p, event.ctrlKey || event.metaKey);
+    } else if (g?.kind === "box") {
+      drawBox(g, p);
     }
   }
 
@@ -344,11 +401,42 @@ export function Canvas() {
       <SoundButtons />
       <TextEditor />
       <SelectionFrame />
+      <Guides />
+      {box && (
+        <div
+          data-testid="box"
+          className="pointer-events-none absolute top-0 left-0 rounded-[3px] border border-ink/60 bg-ink/[0.06]"
+          style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, height: box.height }}
+        />
+      )}
       {dropping && (
         <div className="pointer-events-none absolute inset-2 z-40 animate-fade rounded-[14px] border-[1.5px] border-dashed border-white/25 bg-white/[0.025]" />
       )}
     </div>
   );
+}
+
+/** Hairlines that show what the moving item lines up with. */
+function Guides() {
+  const guides = useStore((s) => s.guides);
+  const viewport = useStore((s) => s.viewport);
+  return guides.map((g) => {
+    const vertical = g.axis === "x";
+    const start = toScreen(vertical ? { x: g.at, y: g.from } : { x: g.from, y: g.at }, viewport);
+    const length = (g.to - g.from) * viewport.zoom;
+    return (
+      <div
+        key={`${g.axis}${g.at}`}
+        data-testid="guide"
+        className="pointer-events-none absolute top-0 left-0 bg-guide"
+        style={{
+          transform: `translate(${Math.round(start.x)}px, ${Math.round(start.y)}px)`,
+          width: vertical ? 1 : length,
+          height: vertical ? length : 1,
+        }}
+      />
+    );
+  });
 }
 
 function CanvasStage() {

@@ -1,22 +1,41 @@
 import { type Backup, backupFileName, createBackup, type RestoreMode, restoreBackup } from "./backup";
-import { db, isQuotaError, loadWorkspace, purgeUnusedAssets, saveMedia } from "./db";
-import { layoutAround, toWorld } from "./geometry";
+import {
+  db,
+  isQuotaError,
+  loadElements,
+  loadWorkspace,
+  newCanvas,
+  purgeUnusedAssets,
+  saveMedia,
+} from "./db";
+import { centerOf, fitRect, layoutAround, toWorld } from "./geometry";
 import { initialSize, MediaError, readMedia } from "./media";
 import { createSaver } from "./saver";
 import {
+  animateViewport,
   clearHistory,
   commit,
   connectPersistence,
+  disconnectPersistence,
+  dropStaleToasts,
   endEdit,
   getState,
+  type HistoryEntry,
   reveal,
   screenCenter,
   select,
+  stopAnimation,
   toast,
   topZ,
   useStore,
 } from "./store";
-import type { CanvasElement, MediaElement, Point } from "./types";
+import {
+  type CanvasElement,
+  type CanvasInfo,
+  DEFAULT_CANVAS_NAME,
+  type MediaElement,
+  type Point,
+} from "./types";
 
 const FULL = "Your browser’s storage is full. Delete some media, then try again.";
 
@@ -42,26 +61,168 @@ export async function retrySave() {
   if (isQuotaError(lastError)) {
     // Deleted media is only kept for undo. Let go of it to make room.
     clearHistory();
+    histories.clear();
     await purgeUnusedAssets(db).catch(() => {});
   }
   return saver.flush();
 }
 
-export async function openWorkspace() {
-  const { elements, settings } = await loadWorkspace(db);
-  const { viewport, ...rest } = settings;
+type History = { past: HistoryEntry[]; future: HistoryEntry[] };
+
+/** Undo steps of the canvases that are not open. */
+const histories = new Map<string, History>();
+
+function show(canvas: CanvasInfo, elements: CanvasElement[]) {
+  stopAnimation();
   useStore.setState({
-    ready: true,
+    canvasId: canvas.id,
+    viewport: canvas.viewport,
     elements: Object.fromEntries(elements.map((el) => [el.id, el])),
-    settings: rest,
-    viewport,
+    selection: [],
+    soundId: null,
+    tool: "select",
+    ...(histories.get(canvas.id) ?? { past: [], future: [] }),
   });
+}
+
+/** Shows the workspace as it is in the database. */
+async function reload() {
+  const { canvas, canvases, elements, settings } = await loadWorkspace(db);
+  const { currentCanvasId: _, ...rest } = settings;
+  show(canvas, elements);
+  useStore.setState({ ready: true, canvases, settings: rest });
+}
+
+export async function openWorkspace() {
+  await reload();
   connectPersistence({
     elements: (changes, immediate) => saver.queue(changes, immediate),
-    settings: (patch, quiet) => saver.queueSettings(patch, quiet),
+    settings: (patch) => saver.queueSettings(patch),
+    view(viewport) {
+      const { canvases, canvasId } = getState();
+      const canvas = canvases.find((c) => c.id === canvasId);
+      if (canvas) saver.queueCanvas({ ...canvas, viewport }, true);
+    },
   });
   // Safe here: a fresh start has no undo history that could need old media.
   void purgeUnusedAssets(db).catch(() => {});
+}
+
+/** The list of canvases, including the current view of the open one. */
+const currentCanvases = () => {
+  const { canvases, canvasId, viewport } = getState();
+  return canvases.map((c) => (c.id === canvasId ? { ...c, viewport } : c));
+};
+
+/** Finishes and stores all changes. Without that, the open canvas must not be left. */
+async function settle(): Promise<boolean> {
+  endEdit();
+  if (await saver.flush()) return true;
+  toast("Your latest changes aren’t saved yet, so this has to wait.");
+  return false;
+}
+
+let switching = 0;
+
+export async function switchCanvas(id: string): Promise<boolean> {
+  if (id === getState().canvasId) return true;
+  const turn = ++switching;
+  if (!(await settle())) return false;
+  const elements = await loadElements(db, id);
+  const canvases = currentCanvases();
+  const target = canvases.find((c) => c.id === id);
+  // A later click on another canvas wins.
+  if (!target || turn !== switching) return false;
+  const { canvasId, past, future } = getState();
+  histories.set(canvasId, { past, future });
+  useStore.setState({ canvases });
+  show(target, elements);
+  saver.queueSettings({ currentCanvasId: id }, true);
+  return true;
+}
+
+export async function createCanvas() {
+  if (!(await settle())) return;
+  const names = new Set(getState().canvases.map((c) => c.name));
+  let name = DEFAULT_CANVAS_NAME;
+  for (let n = 2; names.has(name); n++) name = `${DEFAULT_CANVAS_NAME} ${n}`;
+  const canvas = newCanvas(name);
+  dropStaleToasts();
+  useStore.setState({ canvases: [...getState().canvases, canvas] });
+  saver.queueCanvas(canvas);
+  await switchCanvas(canvas.id);
+}
+
+export function renameCanvas(id: string, name: string) {
+  dropStaleToasts();
+  const canvases = currentCanvases().map((c) => (c.id === id ? { ...c, name } : c));
+  useStore.setState({ canvases });
+  const renamed = canvases.find((c) => c.id === id);
+  if (renamed) saver.queueCanvas(renamed);
+}
+
+export async function deleteCanvas(id: string) {
+  const { canvases } = getState();
+  if (canvases.length < 2 || !(await settle())) return;
+  const index = canvases.findIndex((c) => c.id === id);
+  dropStaleToasts();
+  const next = canvases[index + 1] ?? canvases[index - 1];
+  if (!next || (id === getState().canvasId && !(await switchCanvas(next.id)))) return;
+  const canvas = getState().canvases.find((c) => c.id === id)!;
+  try {
+    const removed = await saver.track(() =>
+      db.transaction("rw", db.canvases, db.elements, async () => {
+        const elements = await loadElements(db, id);
+        await db.canvases.delete(id);
+        await db.elements.bulkDelete(elements.map((el) => el.id));
+        return elements;
+      }),
+    );
+    useStore.setState((s) => ({ canvases: s.canvases.filter((c) => c.id !== id) }));
+    toast(`Deleted “${canvas.name}”`, { label: "Undo", run: () => void restoreCanvas(canvas, removed) });
+  } catch {
+    toast(`“${canvas.name}” couldn’t be deleted.`);
+  }
+}
+
+async function restoreCanvas(canvas: CanvasInfo, elements: CanvasElement[]) {
+  try {
+    await saver.track(() =>
+      db.transaction("rw", db.canvases, db.elements, async () => {
+        await db.canvases.put(canvas);
+        await db.elements.bulkPut(elements);
+      }),
+    );
+    useStore.setState((s) => ({
+      canvases: [...s.canvases, canvas].sort((a, b) => a.createdAt - b.createdAt),
+    }));
+    await switchCanvas(canvas.id);
+  } catch {
+    toast(`“${canvas.name}” couldn’t be restored.`);
+  }
+}
+
+/** Opens the canvas an item is on and brings the item to the middle of the screen. */
+export async function goToElement(el: CanvasElement) {
+  if (!(await switchCanvas(el.canvasId))) return;
+  const current = getState().elements[el.id];
+  if (!current) return;
+  select([el.id]);
+  const { screen, viewport } = getState();
+  const fitted = fitRect(current, screen);
+  const zoom = Math.min(fitted.zoom, Math.max(viewport.zoom, 0.6));
+  const c = centerOf(current);
+  animateViewport({ zoom, x: screen.width / 2 - c.x * zoom, y: screen.height / 2 - c.y * zoom }, 280);
+}
+
+/** Notes and texts of all canvases. */
+export async function allTexts() {
+  endEdit();
+  await saver.flush();
+  const others = await db.elements.where("canvasId").notEqual(getState().canvasId).toArray();
+  return [...Object.values(getState().elements), ...others].filter(
+    (el) => "text" in el && el.text.trim() !== "",
+  );
 }
 
 let askedForPersistence = false;
@@ -96,6 +257,7 @@ async function warnIfNearlyFull() {
 /** Adds images and videos around a screen position. Each file is stored before it appears. */
 export async function addFiles(files: File[], at: Point = screenCenter()) {
   if (!files.length) return;
+  const { canvasId } = getState();
   const center = toWorld(at, getState().viewport);
   endEdit();
 
@@ -112,6 +274,7 @@ export async function addFiles(files: File[], at: Point = screenCenter()) {
     for (const [i, { asset, animated }] of media.entries()) {
       const element: MediaElement = {
         id: crypto.randomUUID(),
+        canvasId,
         type: asset.kind,
         assetId: asset.id,
         ...rects[i]!,
@@ -131,7 +294,8 @@ export async function addFiles(files: File[], at: Point = screenCenter()) {
         );
       }
     }
-    if (added.length) {
+    // Large files take a moment. By now, another canvas may be open.
+    if (added.length && getState().canvasId === canvasId) {
       commit(Object.fromEntries(added.map((el) => [el.id, el])), { stored: true });
       select(added.map((el) => el.id));
     }
@@ -147,14 +311,15 @@ export async function exportBackup() {
   endEdit();
   // Exported from memory, so a backup still works while saving fails.
   await saver.flush();
-  const { elements, settings, viewport } = getState();
-  const { blob, skipped } = await createBackup(db, Object.values(elements), { ...settings, viewport });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = backupFileName(settings.workspaceName);
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const { elements, settings, canvasId } = getState();
+  const others = await db.elements.where("canvasId").notEqual(canvasId).toArray();
+  const { blob, skipped } = await createBackup(
+    db,
+    [...Object.values(elements), ...others],
+    currentCanvases(),
+    { ...settings, currentCanvasId: canvasId },
+  );
+  download(blob, backupFileName(settings.workspaceName));
   toast(
     skipped
       ? `Backup exported without ${skipped} ${skipped === 1 ? "item" : "items"} whose media can’t be read.`
@@ -162,10 +327,38 @@ export async function exportBackup() {
   );
 }
 
+export async function exportImage() {
+  endEdit();
+  const { elements, selection, canvases, canvasId } = getState();
+  const selected = selection.flatMap((id) => elements[id] ?? []);
+  const { renderImage } = await import("./export-image");
+  const blob = await renderImage(selected.length ? selected : Object.values(elements));
+  const name = canvases.find((c) => c.id === canvasId)?.name ?? DEFAULT_CANVAS_NAME;
+  download(blob, backupFileName(name).replace(/zip$/, "png"));
+  toast("Image exported");
+}
+
+export function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+const inTransaction = <T>(work: () => Promise<T>) =>
+  db.transaction("rw", db.elements, db.canvases, db.settings, work);
+
 export async function importBackup(backup: Backup, mode: RestoreMode) {
   endEdit();
   if (!(await saver.flush())) throw new Error("Your current changes aren’t saved yet, so nothing was imported.");
-  const result = await saver
+  const before = await inTransaction(async () => ({
+    elements: await db.elements.toArray(),
+    canvases: await db.canvases.toArray(),
+    settings: await db.settings.toArray(),
+  }));
+  const { added, skipped } = await saver
     .track(() => restoreBackup(db, backup, mode))
     .catch((error) => {
       throw new Error(
@@ -175,29 +368,47 @@ export async function importBackup(backup: Backup, mode: RestoreMode) {
       );
     });
 
-  select([]);
-  commit(result.changes, { stored: true });
-  if (result.settings) {
-    const { viewport, ...settings } = result.settings;
-    useStore.setState({ settings, viewport });
+  async function undoImport() {
+    endEdit();
+    await saver.flush();
+    await saver.track(() =>
+      inTransaction(async () => {
+        await Promise.all([db.elements.clear(), db.canvases.clear(), db.settings.clear()]);
+        await db.elements.bulkPut(before.elements);
+        await db.canvases.bulkPut(before.canvases);
+        await db.settings.bulkPut(before.settings);
+      }),
+    );
+    histories.clear();
+    clearHistory();
+    await reload();
   }
-  const added = Object.values(result.changes).filter((el): el is CanvasElement => el !== null);
-  if (added.length) reveal(added);
+
+  if (mode === "replace") histories.clear();
+  else histories.set(getState().canvasId, { past: getState().past, future: getState().future });
+  await reload();
+  const here = added.filter((el) => el.canvasId === getState().canvasId);
+  if (here.length) reveal(here);
+  else if (added[0]) await switchCanvas(added[0].canvasId);
   void requestPersistence();
 
   const count = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
-  if (mode === "replace") toast(`Restored ${count(result.added)}`);
-  else if (!result.added) toast("Everything in this backup is already on your canvas");
-  else {
-    toast(`Added ${count(result.added)}${result.skipped ? `, ${result.skipped} already here` : ""}`);
-  }
+  if (mode === "merge" && !added.length) return toast("Everything in this backup is already here");
+  const message =
+    mode === "replace"
+      ? `Restored ${count(added.length)}`
+      : `Added ${count(added.length)}${skipped ? `, ${skipped} already here` : ""}`;
+  const run = () => void undoImport().catch(() => toast("The import couldn’t be undone."));
+  toast(message, { label: "Undo", run }, { duration: 60_000, untilChange: true });
 }
 
 /** Stores pending changes and stops this tab from editing. */
 export async function releaseWorkspace() {
   endEdit();
   await saver.flush();
-  connectPersistence({ elements: () => {}, settings: () => {} });
-  useStore.setState({ ...getState(), ready: false, selection: [], soundId: null });
+  disconnectPersistence();
+  histories.clear();
+  clearHistory();
+  useStore.setState({ ready: false, selection: [], soundId: null });
 }
 

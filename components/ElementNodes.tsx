@@ -4,16 +4,8 @@ import { db } from "@/lib/db";
 import { intersects, visibleWorld } from "@/lib/geometry";
 import { FONT, LINE_HEIGHT, NOTE } from "@/lib/measure";
 import { useStore } from "@/lib/store";
+import { COLORS, paperOf, RADIUS } from "@/lib/style";
 import type { CanvasElement, MediaElement, NoteElement, TextElement } from "@/lib/types";
-
-export const RADIUS = 6;
-export const COLORS = {
-  paper: "#efeee9",
-  paperInk: "#26272c",
-  ink: "#ecebe7",
-  tile: "#2b2c32",
-  faint: "#8b8a8e",
-};
 
 /** Larger images are drawn from a copy of this size until they are shown bigger. */
 const PREVIEW_SIZE = 2048;
@@ -97,14 +89,14 @@ const Edge = ({ el }: { el: CanvasElement }) => (
 
 const NoteNode = ({ el, editing }: { el: NoteElement; editing: boolean }) => (
   <Group x={el.x} y={el.y}>
-    <Rect width={el.width} height={el.height} cornerRadius={RADIUS} fill={COLORS.paper} />
+    <Rect width={el.width} height={el.height} cornerRadius={RADIUS} fill={paperOf(el).fill} />
     {!editing && (
       <Text
         x={NOTE.padding}
         y={NOTE.padding}
         width={Math.max(el.width - NOTE.padding * 2, 1)}
         text={el.text || "Write a note…"}
-        fill={COLORS.paperInk}
+        fill={paperOf(el).ink}
         opacity={el.text ? 1 : 0.4}
         fontFamily={FONT}
         fontSize={NOTE.fontSize}

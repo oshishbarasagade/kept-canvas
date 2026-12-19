@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { type Backup, readBackup, type RestoreMode } from "@/lib/backup";
-import { useStore } from "@/lib/store";
+import { readFolder } from "@/lib/folder";
+import { adoptFolder } from "@/lib/folder-sync";
+import { type ImportSource, useStore } from "@/lib/store";
 import { importBackup } from "@/lib/workspace";
+import { Dialog } from "./Dialog";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function describe({ elements, createdAt }: Backup) {
+function describe({ elements, canvases, createdAt }: Backup) {
   const count = (...types: string[]) => elements.filter((el) => types.includes(el.type)).length;
   const parts = [
     [count("note", "text"), "note"],
@@ -17,35 +20,36 @@ function describe({ elements, createdAt }: Backup) {
   const when = Number.isNaN(date.getTime())
     ? ""
     : ` from ${date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}`;
-  return `${contents || "An empty canvas"}${when}.`;
+  const where = canvases.length > 1 ? ` on ${canvases.length} canvases` : "";
+  return `${contents || "No items"}${where}${when}.`;
 }
 
-/** Checks the chosen file first. Nothing changes until the user picks how to import it. */
-export function ImportDialog({ file, onClose }: { file: File; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+/** Checks the chosen file or folder first. Nothing changes until the user picks how to import it. */
+export function ImportDialog({ source, onClose }: { source: ImportSource; onClose: () => void }) {
+  const isFolder = source.kind === "folder";
   const [backup, setBackup] = useState<Backup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const existing = useStore((s) => Object.keys(s.elements).length);
+  const canvasCount = useStore((s) => s.canvases.length);
+  const isEmpty = useStore((s) => s.canvases.length < 2 && !Object.keys(s.elements).length);
 
   useEffect(() => {
-    const el = dialog.current!;
-    if (!el.open) el.showModal();
     let cancelled = false;
-    readBackup(file).then(
+    (source.kind === "file" ? readBackup(source.file) : readFolder(source.handle)).then(
       (b) => !cancelled && setBackup(b),
       (e) => !cancelled && setError(e instanceof Error ? e.message : "This file can’t be read."),
     );
     return () => {
       cancelled = true;
     };
-  }, [file]);
+  }, [source]);
 
   async function run(mode: RestoreMode) {
     if (!backup) return;
     setImporting(true);
     try {
       await importBackup(backup, mode);
+      if (source.kind === "folder") void adoptFolder(source.handle);
       onClose();
     } catch (e) {
       setImporting(false);
@@ -56,38 +60,34 @@ export function ImportDialog({ file, onClose }: { file: File; onClose: () => voi
   const busy = importing || (!backup && !error);
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="import-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!importing) onClose();
-      }}
-      className="m-auto w-[380px] max-w-[calc(100vw-32px)] animate-enter rounded-[18px] bg-raised p-5 text-ink shadow-panel backdrop:animate-fade backdrop:bg-black/50"
+    <Dialog
+      label="Import"
+      onClose={() => !importing && onClose()}
+      className="m-auto w-[380px] p-5"
     >
-      <h2 id="import-title" className="text-[15px] font-semibold tracking-[-0.01em]">
-        {error ? "Import didn’t work" : "Import Backup"}
+      <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+        {error ? "Import didn’t work" : isFolder ? `“${source.handle.name}” already has a workspace` : "Import Backup"}
       </h2>
       <p aria-live="polite" className="mt-1.5 leading-5 text-muted">
-        {error ?? (importing ? "Restoring…" : backup ? describe(backup) : "Checking the file…")}
+        {error ?? (importing ? "Restoring…" : backup ? describe(backup) : "Checking…")}
       </p>
 
       {backup && !error && (
         <div className="mt-4 flex flex-col gap-2">
-          {existing > 0 && (
+          {!isEmpty && (
             <Choice
-              title="Add to canvas"
+              title="Add to workspace"
               text="Keeps your items and skips duplicates."
               disabled={importing}
               onClick={() => run("merge")}
             />
           )}
           <Choice
-            title={existing > 0 ? "Replace canvas" : "Restore"}
+            title={isEmpty ? "Restore" : "Replace workspace"}
             text={
-              existing > 0
-                ? `Removes ${plural(existing, "current item")}. You can undo this.`
-                : "Brings back all items, positions and names."
+              isEmpty
+                ? "Brings back all items, positions and names."
+                : `Removes your ${canvasCount > 1 ? `${canvasCount} canvases` : "current canvas"}. You can undo it right after.`
             }
             disabled={importing}
             onClick={() => run("replace")}
@@ -105,7 +105,7 @@ export function ImportDialog({ file, onClose }: { file: File; onClose: () => voi
           {error && !busy ? "Close" : "Cancel"}
         </button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }
 

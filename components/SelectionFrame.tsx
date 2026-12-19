@@ -1,11 +1,11 @@
-import { Trash2 } from "lucide-react";
 import { type PointerEvent, type ReactNode, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { boundsOf, type Handle, toScreen } from "@/lib/geometry";
 import { fit } from "@/lib/measure";
 import { resizeElements } from "@/lib/resize";
-import { deleteSelection, getState, recordHistory, updateLive, useStore } from "@/lib/store";
+import { getState, recordHistory, updateLive, useStore } from "@/lib/store";
 import type { CanvasElement, Rect } from "@/lib/types";
+import { SelectionBar } from "./SelectionBar";
 
 const HANDLES: Record<Handle, string> = {
   nw: "top-0 left-0 cursor-nwse-resize",
@@ -16,14 +16,12 @@ const HANDLES: Record<Handle, string> = {
   w: "top-1/2 left-0 cursor-ew-resize",
 };
 const CORNERS: Handle[] = ["nw", "ne", "se", "sw"];
-const TOP_BAR = 48;
 /** Distance between an element and its outline. */
 const GAP = 3;
 
 export function SelectionFrame() {
   const els = useStore(useShallow((s) => s.selection.flatMap((id) => s.elements[id] ?? [])));
   const viewport = useStore((s) => s.viewport);
-  const screen = useStore((s) => s.screen);
   const editing = useStore((s) => s.editingId !== null);
   const moving = useStore((s) => s.moving);
 
@@ -40,13 +38,6 @@ export function SelectionFrame() {
   const hasText = single?.type === "text" || single?.type === "note";
   const handles = hasText && frame.height >= 48 ? [...CORNERS, "e" as const, "w" as const] : CORNERS;
 
-  // Above the frame, or inside it when the top bar leaves no room.
-  const roomAbove = frame.y - 46 > TOP_BAR;
-  const deleteButton = {
-    x: Math.min(Math.max(frame.x + frame.width / 2, 100), screen.width - 24) - 16,
-    y: roomAbove ? frame.y - 46 : Math.max(frame.y, TOP_BAR) + 12,
-  };
-
   return (
     <>
       {!single &&
@@ -61,17 +52,7 @@ export function SelectionFrame() {
         {!editing && handles.map((h) => <ResizeHandle key={h} handle={h} els={els} />)}
       </Outline>
       {!editing && !moving && (
-        <button
-          type="button"
-          data-ui
-          aria-label="Delete"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={deleteSelection}
-          className="absolute top-0 left-0 z-10 grid size-8 animate-fade place-items-center rounded-[10px] bg-surface text-muted shadow-chip transition-colors hover:bg-raised hover:text-ink"
-          style={{ transform: `translate(${deleteButton.x}px, ${deleteButton.y}px)` }}
-        >
-          <Trash2 size={15} strokeWidth={1.7} />
-        </button>
+        <SelectionBar key={els.map((el) => el.id).join()} els={els} frame={frame} />
       )}
     </>
   );

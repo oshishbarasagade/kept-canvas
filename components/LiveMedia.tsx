@@ -5,8 +5,9 @@ import { db } from "@/lib/db";
 import { contains, hitTest, intersects, toScreen, visibleWorld } from "@/lib/geometry";
 import { managePlayback } from "@/lib/playback";
 import { getState, useStore } from "@/lib/store";
+import { COLORS, RADIUS } from "@/lib/style";
 import type { CanvasElement } from "@/lib/types";
-import { COLORS, isLive, RADIUS, useIsNear } from "./ElementNodes";
+import { isLive, useIsNear } from "./ElementNodes";
 
 /** Sorted by id, not by height: moving a playing video within the page interrupts it. */
 const useIds = (filter: (el: CanvasElement) => boolean) =>
@@ -97,6 +98,7 @@ function Video({ id, url, onError }: { id: string; url: string; onError: () => v
   return (
     <video
       ref={ref}
+      data-id={id}
       src={url}
       autoPlay
       loop

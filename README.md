@@ -29,20 +29,32 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 | Zoom | Ctrl/⌘ + scroll, pinch, or Ctrl/⌘ + `+` / `-` / `0` |
 | Add | Drop or paste files, or press `N` note, `T` text, `I` image, `M` video |
 | Edit text | Double-click, or Enter. On touch screens, tap a selected note |
-| Select several | Shift + click, or Ctrl/⌘ + A |
+| Select several | Shift + click, Shift + drag on empty canvas, or Ctrl/⌘ + A |
+| Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
+| Move without snapping | Hold Ctrl/⌘ while dragging |
+| Bring to front, send to back | `]` and `[` |
+| Search notes on all canvases | Ctrl/⌘ + F |
+| Fit to screen, all shortcuts | Shift + 1, `?` |
 | Delete, undo, redo | Delete, Ctrl/⌘ + Z, Ctrl/⌘ + Shift + Z |
 
+Click the workspace name for the list of canvases. The export menu saves a canvas or the selection
+as a PNG.
+
 Images: JPG, PNG, WebP, GIF. Videos: MP4, WebM, and MOV where the browser supports the codec.
-Moving an item brings it to the front.
 
 ## Your data
 
 - The workspace lives in this browser's IndexedDB. Clearing the site's data deletes it, so export a
   backup now and then.
 - Capacity depends on the browser's quota. Settings shows how much is used.
-- A backup is a ZIP with `manifest.json`, `elements.json`, `settings.json` and the original files in
+- **Connected folder** (Chrome and Edge on a computer): Settings can keep a copy of the workspace as
+  real files in a folder. Changes go from the app to the folder. If something else changes the
+  folder, updating stops until you have reviewed it, so nothing is overwritten. After a restart,
+  the browser may ask for access again.
+- A backup is a ZIP with `manifest.json`, `canvases.json`, `elements.json`, `settings.json` and the original files in
   `assets/`. It is checked completely before anything is imported, and an import succeeds as a whole
-  or changes nothing. One backup can hold up to 1.7 GB of media.
+  or changes nothing. One ZIP can hold up to 1.7 GB of media. A connected folder has no
+  such limit.
 - Deleted media stays on disk until the next launch, so that undo works.
 - App updates are installed in the background and start once all of the app's tabs are closed.
 
@@ -52,8 +64,9 @@ Moving an item brings it to the front.
 | --- | --- |
 | `lib/store.ts` | App state, undo history, view (Zustand) |
 | `lib/saver.ts` | Autosave: debounced, batched, retried, safe on tab close |
-| `lib/db.ts` | Database with `elements`, `assets`, `settings` (Dexie) |
+| `lib/db.ts` | Database with `elements`, `assets`, `canvases`, `settings` (Dexie) |
 | `lib/backup.ts` | Export, validation and import (JSZip) |
+| `lib/folder.ts`, `lib/folder-sync.ts` | Connected folder (File System Access API) |
 | `lib/tab-lock.ts` | Lets one tab edit at a time |
 | `components/Canvas.tsx` | Mouse, touch, wheel, drop and paste |
 | `components/ElementNodes.tsx` | Canvas drawing (React-Konva) |

@@ -132,8 +132,8 @@ test("a note in front of a video covers it, a video in front of a note covers th
   await addNote(page, 640, 400, "");
   await page.mouse.click(200, 700);
   expect((await pixel(page, 700, 440))[0]).toBeGreaterThan(220);
-  // Moving the video lifts it above the note.
-  await drag(page, [495, 400], [505, 400]);
+  await page.mouse.click(495, 400);
+  await page.getByRole("button", { name: "Bring to front" }).click();
   await page.mouse.click(200, 700);
   await expect.poll(async () => (await pixel(page, 700, 440))[0]).toBeLessThan(80);
 });

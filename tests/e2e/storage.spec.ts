@@ -1,15 +1,16 @@
 import { readFileSync } from "node:fs";
-import { addNote, drag, drop, expect, pixel, readStore, saved, test } from "./helpers";
+import { addNote, drag, drop, expect, importFile, pixel, readStore, saved, test } from "./helpers";
 
 test("restores notes, names, settings and the view after a reload", async ({ page }) => {
   await addNote(page, 500, 350, "Remember me");
-  await page.getByRole("button", { name: "Rename workspace and canvas" }).click();
+  await page.getByRole("button", { name: "Workspace and canvases" }).click();
   await page.getByRole("textbox", { name: "Workspace" }).fill("Studio");
-  await page.getByRole("textbox", { name: "Canvas" }).fill("Moodboard");
+  await page.getByRole("button", { name: "Rename My Canvas" }).click();
+  await page.getByRole("textbox", { name: "Canvas name" }).fill("Moodboard");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("radio", { name: "Zoom" }).click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Close" }).click();
   await page.mouse.move(640, 600);
   await page.mouse.wheel(0, -100);
   await saved(page);
@@ -17,7 +18,7 @@ test("restores notes, names, settings and the view after a reload", async ({ pag
   expect(zoom).not.toContain("100%");
   await page.waitForTimeout(900);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Moodboard" })).toBeVisible();
+  await expect(page.getByTestId("canvas-name")).toHaveText("Moodboard");
   await expect(page.getByText("Studio")).toBeVisible();
   expect(await page.getByRole("button", { name: "Reset zoom" }).innerText()).toBe(zoom);
   expect(await readStore(page, "elements")).toMatchObject([{ text: "Remember me" }]);
@@ -127,17 +128,17 @@ test("exports a backup and restores it elsewhere", async ({ page, browser }, inf
   await (await waiting).saveAs(path);
 
   // Importing into the same workspace adds nothing twice.
-  await page.getByTestId("import-input").setInputFiles(path);
+  await importFile(page, path);
   await expect(page.getByRole("dialog")).toContainText("1 note, 1 image, 1 video");
-  await page.getByRole("button", { name: "Add to canvas" }).click();
-  await expect(page.getByRole("status")).toContainText("already on your canvas");
+  await page.getByRole("button", { name: "Add to workspace" }).click();
+  await expect(page.getByRole("status")).toContainText("already here");
   expect(await readStore(page, "elements")).toHaveLength(3);
 
   // A different browser profile starts empty.
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const other = await context.newPage();
   await other.goto("/");
-  await other.getByTestId("import-input").setInputFiles(path);
+  await importFile(other, path);
   await other.getByRole("button", { name: "Restore" }).click();
   await expect(other.getByRole("status")).toContainText("Restored 3 items");
   expect(await readStore(other, "elements")).toEqual(original);
@@ -146,11 +147,12 @@ test("exports a backup and restores it elsewhere", async ({ page, browser }, inf
   // Replacing removes what is there, and can be undone.
   await addNote(other, 1000, 200, "Extra");
   await saved(other);
-  await other.getByTestId("import-input").setInputFiles(path);
-  await other.getByRole("button", { name: "Replace canvas" }).click();
+  await importFile(other, path);
+  await other.getByRole("button", { name: "Replace workspace" }).click();
   await expect(other.getByRole("dialog")).toHaveCount(0);
   expect(await readStore(other, "elements")).toHaveLength(3);
-  await other.getByRole("button", { name: "Undo" }).click();
+  await other.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await readStore(other, "elements")).length).toBe(4);
   await saved(other);
   expect(await readStore(other, "elements")).toHaveLength(4);
   await other.reload();
@@ -161,7 +163,7 @@ test("exports a backup and restores it elsewhere", async ({ page, browser }, inf
 test("refuses a damaged backup and leaves the workspace alone", async ({ page }) => {
   await addNote(page, 500, 350, "Untouched");
   await saved(page);
-  await page.getByTestId("import-input").setInputFiles({
+  await importFile(page, {
     name: "broken.zip", mimeType: "application/zip", buffer: readFileSync("tests/e2e/fixtures/red.png"),
   });
   await expect(page.getByRole("dialog")).toContainText("isn’t a valid ZIP archive");

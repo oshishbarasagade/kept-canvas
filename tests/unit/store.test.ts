@@ -9,7 +9,7 @@ const ids = () => Object.keys(getState().elements);
 beforeEach(() => {
   useStore.setState(initialState, true);
   saved.mockClear();
-  connectPersistence({ elements: saved, settings: () => {} });
+  connectPersistence({ elements: saved, settings: () => {}, view: () => {} });
 });
 
 describe("undo and redo", () => {

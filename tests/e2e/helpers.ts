@@ -45,7 +45,7 @@ export async function drop(page: Page, names: string[], x = 640, y = 400) {
 }
 
 /** Reads a store straight from IndexedDB, independent of the app's own code. */
-export const readStore = (page: Page, store: "elements" | "assets" | "settings") =>
+export const readStore = (page: Page, store: "elements" | "assets" | "canvases" | "settings") =>
   page.evaluate(
     (name) =>
       new Promise<any[]>((resolve, reject) => {
@@ -92,4 +92,22 @@ export async function pixel(page: Page, x: number, y: number): Promise<number[]>
     g.drawImage(bitmap, 0, 0);
     return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)];
   }, png);
+}
+
+export async function importFile(page: Page, file: Parameters<import("@playwright/test").FileChooser["setFiles"]>[0]) {
+  await page.getByRole("button", { name: "Backup and export" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import Backup" }).click();
+  await (await chooser).setFiles(file);
+}
+
+export async function newCanvas(page: Page) {
+  await page.getByRole("button", { name: "Workspace and canvases" }).click();
+  await page.getByRole("button", { name: "New canvas" }).click();
+}
+
+export async function openCanvas(page: Page, name: string) {
+  await page.getByRole("button", { name: "Workspace and canvases" }).click();
+  await page.getByRole("button", { name, exact: true }).click();
+  await expect(page.getByTestId("canvas-name")).toHaveText(name);
 }

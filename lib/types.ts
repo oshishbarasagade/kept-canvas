@@ -5,9 +5,17 @@ export type Rect = Point & Size;
 /** Screen position = world position * zoom + (x, y). */
 export type Viewport = { x: number; y: number; zoom: number };
 
-type ElementBase = Rect & { id: string; z: number };
+type ElementBase = Rect & { id: string; canvasId: string; z: number };
 
-export type NoteElement = ElementBase & { type: "note"; text: string };
+export const NOTE_COLORS = ["paper", "sand", "rose", "sage", "sky", "graphite"] as const;
+export type NoteColor = (typeof NOTE_COLORS)[number];
+
+export type NoteElement = ElementBase & {
+  type: "note";
+  text: string;
+  /** Left out for the standard paper colour. */
+  color?: NoteColor;
+};
 
 export type TextElement = ElementBase & {
   type: "text";
@@ -40,18 +48,24 @@ export type Asset = AssetMeta & { blob: Blob };
 
 export type WheelMode = "pan" | "zoom";
 
+/** One canvas of the workspace, with the place the user last looked at. */
+export type CanvasInfo = { id: string; name: string; createdAt: number; viewport: Viewport };
+
+export const DEFAULT_CANVAS_NAME = "My Canvas";
+export const START_VIEW: Viewport = { x: 0, y: 0, zoom: 1 };
+/** Id given to the only canvas of workspaces and backups from before there were several. */
+export const FIRST_CANVAS_ID = "main";
+
 export type Settings = {
   workspaceName: string;
-  canvasName: string;
   wheelMode: WheelMode;
-  viewport: Viewport;
+  currentCanvasId: string;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   workspaceName: "My Workspace",
-  canvasName: "My Canvas",
   wheelMode: "pan",
-  viewport: { x: 0, y: 0, zoom: 1 },
+  currentCanvasId: "",
 };
 
 /** Maps element ids to their new value, or to null when the element is removed. */

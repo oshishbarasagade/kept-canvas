@@ -1,9 +1,10 @@
-import { Minus, Plus } from "lucide-react";
+import { Maximize, Minus, Plus } from "lucide-react";
 import { MAX_ZOOM, MIN_ZOOM } from "@/lib/geometry";
-import { resetZoom, useStore, zoomStep } from "@/lib/store";
+import { resetZoom, useStore, zoomStep, zoomToFit } from "@/lib/store";
 
 export function ZoomControl() {
   const zoom = useStore((s) => s.viewport.zoom);
+  const isEmpty = useStore((s) => Object.keys(s.elements).length === 0);
   const button = "icon-button !h-7 !w-7 !rounded-[7px]";
   const keepFocus = (event: React.MouseEvent) => event.preventDefault();
   return (
@@ -43,6 +44,19 @@ export function ZoomControl() {
         onClick={() => zoomStep(1)}
       >
         <Plus size={14} strokeWidth={1.8} />
+      </button>
+      <button
+        type="button"
+        aria-label="Fit to screen"
+        className={`${button} has-tip relative ml-0.5`}
+        disabled={isEmpty}
+        onMouseDown={keepFocus}
+        onClick={zoomToFit}
+      >
+        <Maximize size={13} strokeWidth={1.8} />
+        <span className="tip right-0 bottom-full mb-3" aria-hidden>
+          Fit to screen <kbd>Shift 1</kbd>
+        </span>
       </button>
     </div>
   );

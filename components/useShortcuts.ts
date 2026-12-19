@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { duplicateSelection, moveToLayer } from "@/lib/actions";
 import {
   beginEdit,
   commit,
@@ -8,9 +9,11 @@ import {
   redo,
   resetZoom,
   select,
+  setDialog,
   setTool,
   undo,
   zoomStep,
+  zoomToFit,
 } from "@/lib/store";
 import { pickMedia } from "./pickMedia";
 
@@ -33,7 +36,14 @@ export function useShortcuts() {
       if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
       const { selection, elements, moving } = getState();
       const key = event.key.toLowerCase();
+      // AltGr counts as Ctrl + Alt on Windows. Many keyboards need it to type [ and ].
+      const altGr = event.getModifierState("AltGraph");
+      const mod = (event.ctrlKey || event.metaKey) && !altGr;
 
+      if (mod && key === "f") {
+        event.preventDefault();
+        return setDialog("search");
+      }
       if ((event.target as HTMLElement).closest?.("input, textarea")) {
         if (key === "escape") endEdit();
         return;
@@ -44,16 +54,17 @@ export function useShortcuts() {
         event.preventDefault();
         action();
       };
-      if (event.ctrlKey || event.metaKey) {
+      if (mod) {
         if (key === "z") run(event.shiftKey ? redo : undo);
         else if (key === "y") run(redo);
         else if (key === "a") run(() => select(Object.keys(elements)));
+        else if (key === "d") run(duplicateSelection);
         else if (key === "=" || key === "+") run(() => zoomStep(1));
         else if (key === "-") run(() => zoomStep(-1));
         else if (key === "0") run(resetZoom);
         return;
       }
-      if (event.altKey) return;
+      if (event.altKey && !altGr) return;
       // Enter and arrows belong to a focused button, if there is one.
       const onCanvas = event.target === document.body;
       const arrow = ARROWS[key];
@@ -63,6 +74,10 @@ export function useShortcuts() {
       else if (key === "t") run(() => setTool("text"));
       else if (key === "i") run(() => pickMedia("image"));
       else if (key === "m") run(() => pickMedia("video"));
+      else if (key === "]") run(() => moveToLayer("front"));
+      else if (key === "[") run(() => moveToLayer("back"));
+      else if (key === "?") run(() => setDialog("shortcuts"));
+      else if (event.shiftKey && event.code === "Digit1") run(zoomToFit);
       else if (key === "delete" || key === "backspace") run(deleteSelection);
       else if (key === "escape") {
         setTool("select");

@@ -1,84 +1,46 @@
-import { ChevronDown, Download, Redo2, Settings, Share, Undo2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
-import { redo, toast, undo, updateSettings, useStore } from "@/lib/store";
-import { DEFAULT_SETTINGS } from "@/lib/types";
-import { exportBackup, retrySave } from "@/lib/workspace";
-import { ImportDialog } from "./ImportDialog";
+import { Download, Image, Redo2, Search, Settings, Share, Undo2, Upload } from "lucide-react";
+import { useState } from "react";
+import { isApple } from "@/lib/platform";
+import { redo, setDialog, toast, undo, useStore } from "@/lib/store";
+import { exportBackup, exportImage, retrySave } from "@/lib/workspace";
+import { pickBackup } from "./pickMedia";
 import { Popover, TipBelow } from "./Popover";
-import { SettingsPanel } from "./SettingsPanel";
-
-const isApple = /Mac|iP(hone|ad|od)/.test(navigator.platform);
+import { WorkspaceMenu } from "./WorkspaceMenu";
 
 export function TopBar() {
-  const { workspaceName, canvasName } = useStore((s) => s.settings);
+  const needsHelp = useStore((s) => !!s.folder && !["synced", "syncing"].includes(s.folder.status));
   return (
     <header className="fixed inset-x-0 top-0 z-30 flex h-[calc(44px+env(safe-area-inset-top))] items-center gap-2 border-b max-[480px]:gap-0 border-line bg-[#232429] pt-[env(safe-area-inset-top)] pr-2 pl-2">
-      <div className="flex min-w-0 flex-1 items-center">
-        <Popover
-          label="Rename workspace and canvas"
-          align="left"
-          width={264}
-          className="flex h-8 max-w-[38vw] items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-semibold transition-colors hover:bg-hover aria-expanded:bg-hover"
-          trigger={
-            <>
-              <span className="truncate">{workspaceName}</span>
-              <ChevronDown size={13} strokeWidth={2} className="mt-px shrink-0 text-faint" />
-            </>
-          }
-        >
-          {() => <NamesPanel />}
-        </Popover>
-        <div className="mx-2 h-3.5 w-px max-[480px]:mx-1 shrink-0 bg-white/10" />
-        <h1 className="truncate px-1 text-[13px] font-medium text-ink/85">{canvasName}</h1>
+      <div className="min-w-0 flex-1">
+        <WorkspaceMenu />
       </div>
       <SaveIndicator />
       <div className="flex shrink-0 items-center gap-0.5">
         <HistoryButtons />
-        <BackupMenu />
-        <Popover
-          label="Settings"
-          tip="Settings"
-          align="right"
-          width={296}
-          className="icon-button"
-          trigger={<Settings size={17} strokeWidth={1.6} />}
+        <button
+          type="button"
+          aria-label="Search notes"
+          className="icon-button has-tip relative"
+          onClick={() => setDialog("search")}
         >
-          {() => <SettingsPanel />}
-        </Popover>
+          <Search size={16.5} strokeWidth={1.6} />
+          <TipBelow>
+            Search <kbd>{isApple ? "⌘F" : "Ctrl F"}</kbd>
+          </TipBelow>
+        </button>
+        <BackupMenu />
+        <button
+          type="button"
+          aria-label="Settings"
+          className="icon-button has-tip relative"
+          onClick={() => setDialog("settings")}
+        >
+          <Settings size={17} strokeWidth={1.6} />
+          {needsHelp && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-wait" />}
+          <TipBelow align="right">Settings</TipBelow>
+        </button>
       </div>
     </header>
-  );
-}
-
-function NamesPanel() {
-  return (
-    <div className="flex flex-col gap-3 p-3.5">
-      <NameField label="Workspace" name="workspaceName" autoFocus />
-      <NameField label="Canvas" name="canvasName" />
-    </div>
-  );
-}
-
-function NameField(p: { label: string; name: "workspaceName" | "canvasName"; autoFocus?: boolean }) {
-  const value = useStore((s) => s.settings[p.name]);
-  const [draft, setDraft] = useState(value);
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-[11.5px] font-medium text-muted">{p.label}</span>
-      <input
-        value={draft}
-        maxLength={60}
-        spellCheck={false}
-        autoFocus={p.autoFocus}
-        onFocus={(event) => event.target.select()}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          updateSettings({ [p.name]: event.target.value.trim() || DEFAULT_SETTINGS[p.name] });
-        }}
-        onBlur={() => setDraft(value)}
-        className="h-8 w-full rounded-[8px] bg-black/20 px-2.5 text-[13px] ring-1 ring-white/[0.07] transition-shadow outline-none ring-inset select-text focus:ring-white/30"
-      />
-    </label>
   );
 }
 
@@ -154,14 +116,15 @@ function HistoryButtons() {
 }
 
 function BackupMenu() {
-  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
 
-  async function runExport() {
+  const selected = useStore((s) => s.selection.length);
+  const isEmpty = useStore((s) => Object.keys(s.elements).length === 0);
+
+  async function run(work: () => Promise<void>) {
     setBusy(true);
     try {
-      await exportBackup();
+      await work();
     } catch (error) {
       toast(error instanceof Error ? `Export failed. ${error.message}` : "Export failed.");
     } finally {
@@ -172,8 +135,8 @@ function BackupMenu() {
   return (
     <>
       <Popover
-        label="Backup"
-        tip={busy ? "Exporting…" : "Backup"}
+        label="Backup and export"
+        tip={busy ? "Exporting…" : "Backup and export"}
         align="right"
         width={248}
         className={`icon-button ${busy ? "animate-pulse" : ""}`}
@@ -188,7 +151,7 @@ function BackupMenu() {
               disabled={busy}
               onClick={() => {
                 close();
-                void runExport();
+                void run(exportBackup);
               }}
             />
             <MenuItem
@@ -197,25 +160,27 @@ function BackupMenu() {
               text="Restore from a ZIP file"
               onClick={() => {
                 close();
-                input.current?.click();
+                void pickBackup();
+              }}
+            />
+            <div className="mx-2.5 my-1 h-px bg-line" />
+            <MenuItem
+              icon={<Image size={16} strokeWidth={1.6} />}
+              title="Export as Image"
+              text={
+                selected
+                  ? `PNG of ${selected} selected ${selected === 1 ? "item" : "items"}`
+                  : "PNG of the whole canvas"
+              }
+              disabled={busy || isEmpty}
+              onClick={() => {
+                close();
+                void run(exportImage);
               }}
             />
           </div>
         )}
       </Popover>
-      <input
-        ref={input}
-        type="file"
-        accept=".zip,application/zip"
-        hidden
-        data-testid="import-input"
-        onChange={(event) => {
-          setFile(event.target.files?.[0] ?? null);
-          // Allows choosing the same file again.
-          event.target.value = "";
-        }}
-      />
-      {file && <ImportDialog file={file} onClose={() => setFile(null)} />}
     </>
   );
 }

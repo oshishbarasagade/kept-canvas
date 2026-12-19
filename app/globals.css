@@ -32,6 +32,7 @@
   --color-good: #56b982;
   --color-wait: #c9a45c;
   --color-bad: #e2776f;
+  --color-guide: #e58a7b;
   --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.2),
     0 12px 32px -8px rgb(0 0 0 / 0.45);
   --shadow-chip: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.22);

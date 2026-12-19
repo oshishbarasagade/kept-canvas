@@ -69,7 +69,8 @@ Audio: MP3, WAV, M4A, OGG, FLAC.
   or changes nothing. One ZIP can hold up to 1.7 GB of media. A connected folder has no
   such limit.
 - Deleted media stays on disk until the next launch, so that undo works.
-- App updates are installed in the background and start once all of the app's tabs are closed.
+- App updates are installed in the background. A tab that was just opened switches by itself, others
+  offer to reload.
 
 ## How it works
 

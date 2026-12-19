@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { startAppearance } from "@/lib/appearance";
 import { startFolderSync } from "@/lib/folder-sync";
-import { getState, setDialog, useStore } from "@/lib/store";
+import { getState, setDialog, toast, useStore } from "@/lib/store";
 import { acquireTabLock } from "@/lib/tab-lock";
 import { openWorkspace, releaseWorkspace, saver } from "@/lib/workspace";
 import { Canvas } from "./Canvas";
@@ -37,6 +37,44 @@ async function start(takeOver: boolean, onLost: () => void): Promise<Phase> {
   }
 }
 
+/** Time after opening in which a reload for an update goes unnoticed. */
+const JUST_OPENED = 8000;
+
+/** Installs the app for offline use and switches to new versions as soon as they are there. */
+function startUpdates() {
+  const worker = navigator.serviceWorker;
+  if (process.env.NODE_ENV !== "production" || !worker) return;
+  // On the very first visit, the page is new already.
+  let installed = worker.controller !== null;
+
+  const reload = async () => {
+    // Nothing may be lost: if saving fails, the old version stays open.
+    if (await saver.flush()) location.reload();
+  };
+  const onChange = () => {
+    if (!installed) {
+      installed = true;
+      return;
+    }
+    const { editingId, moving, dialog, past } = getState();
+    const idle = !editingId && !moving && !dialog && !past.length;
+    if (idle && performance.now() < JUST_OPENED) void reload();
+    else toast("A new version is ready.", { label: "Reload", run: () => void reload() }, { duration: 600_000 });
+  };
+  const check = () => {
+    if (!document.hidden) void worker.getRegistration().then((r) => r?.update()).catch(() => {});
+  };
+
+  worker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
+  worker.addEventListener("controllerchange", onChange);
+  // Tabs that stay open for days look for updates when they are used again.
+  document.addEventListener("visibilitychange", check);
+  return () => {
+    worker.removeEventListener("controllerchange", onChange);
+    document.removeEventListener("visibilitychange", check);
+  };
+}
+
 let firstStart: Promise<Phase> | null = null;
 
 export function App() {
@@ -47,10 +85,9 @@ export function App() {
     void firstStart.then(setPhase);
   }, []);
 
+  useEffect(startUpdates, []);
+
   useEffect(() => {
-    if (process.env.NODE_ENV === "production") {
-      navigator.serviceWorker?.register("/sw.js").catch(() => {});
-    }
     const saveHidden = () => {
       if (!document.hidden) return;
       saver.flushOnExit();

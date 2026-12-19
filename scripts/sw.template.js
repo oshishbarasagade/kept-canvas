@@ -8,18 +8,22 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(FILES.map((url) => new Request(url, { cache: "reload" })))),
+      .then((cache) => cache.addAll(FILES.map((url) => new Request(url, { cache: "reload" }))))
+      // Take over right away. Otherwise people would keep the old app until every tab is closed.
+      .then(() => self.skipWaiting()),
   );
 });
 
 self.addEventListener("activate", (event) => {
-  // A new version waits until all tabs are closed, so old files are no longer needed here.
+  // Tabs that are still open run the version before this one and may yet load parts of it.
+  // Its files stay until the next update. Everything older goes.
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k.startsWith("kept-") && k !== CACHE).map((k) => caches.delete(k))),
-      )
+      .then((keys) => {
+        const old = keys.filter((k) => k.startsWith("kept-") && k !== CACHE);
+        return Promise.all(old.slice(0, -1).map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim()),
   );
 });
@@ -33,6 +37,7 @@ self.addEventListener("fetch", (event) => {
     caches
       .open(CACHE)
       .then((cache) => cache.match(key))
+      .then((cached) => cached ?? caches.match(key))
       .then((cached) => cached ?? fetch(request)),
   );
 });

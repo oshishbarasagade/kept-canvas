@@ -5,7 +5,7 @@ import { withContents } from "./frames";
 import { fitNote, NOTE } from "./measure";
 import { moveElement } from "./resize";
 import { commit, getState, select, topZ } from "./store";
-import { type CanvasElement, type Changes, isColored, type NoteColor, type Point, textOf } from "./types";
+import { type CanvasElement, type Changes, isColored, type NoteColor, type Point } from "./types";
 import { parseUrl } from "./url";
 
 const byLayer = (a: CanvasElement, b: CanvasElement) => a.z - b.z;
@@ -16,7 +16,7 @@ export const selectedElements = () => {
 };
 
 /** The selection, where frames bring what is in them. */
-const selectedWithContents = () =>
+export const selectedWithContents = () =>
   withContents(selectedElements(), Object.values(getState().elements)).sort(byLayer);
 
 const toChanges = (els: CanvasElement[]): Changes => Object.fromEntries(els.map((el) => [el.id, el]));
@@ -60,26 +60,10 @@ export function colorSelection(color: NoteColor) {
   commit(toChanges(selectedElements().filter(isColored).map((el) => ({ ...el, color }))));
 }
 
-const CLIPBOARD_TYPE = "application/x-kept+json";
-
-/** Puts the selection on the system clipboard, also as plain text for other apps. */
-export function copySelection(data: DataTransfer): boolean {
-  const els = selectedWithContents();
-  if (!els.length) return false;
-  data.setData(CLIPBOARD_TYPE, JSON.stringify(els));
-  const text = els.map(textOf).filter(Boolean).join("\n\n");
-  if (text) data.setData("text/plain", text);
-  return true;
-}
-
-export const hasCopiedElements = (data: DataTransfer) => data.types.includes(CLIPBOARD_TYPE);
-
 let lastPaste = { x: NaN, y: NaN, count: 0 };
 
 /** Centres pasted items on `at`. Repeated pastes in one place are fanned out. */
-export async function pasteElements(data: DataTransfer, at: Point) {
-  // Read first: the clipboard is only accessible during the event itself.
-  const json = data.getData(CLIPBOARD_TYPE);
+export async function pasteElements(json: string, at: Point) {
   const { canvasId } = getState();
   let els: CanvasElement[];
   try {

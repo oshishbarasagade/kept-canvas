@@ -1,7 +1,9 @@
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { Layer, Stage } from "react-konva";
-import { copySelection, hasCopiedElements, openLink, pasteElements, pasteText } from "@/lib/actions";
+import { openLink } from "@/lib/actions";
 import { seekAudio, toggleAudio } from "@/lib/audio";
+import { forgetCopied, onCopyEvent, pasteFrom } from "@/lib/clipboard";
 import { beginCreation, type Creation, isDrawingTool } from "@/lib/create";
 import { withContents } from "@/lib/frames";
 import { boundsOf, contains, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
@@ -12,7 +14,6 @@ import { moveElement } from "@/lib/resize";
 import {
   beginEdit,
   commit,
-  deleteSelection,
   createAndEdit,
   endEdit,
   getState,
@@ -212,26 +213,19 @@ export function Canvas() {
     const isTyping = (event: Event) =>
       (event.target as HTMLElement).closest?.("input, textarea") != null;
     const onCopy = (event: ClipboardEvent) => {
-      if (isTyping(event) || dialogOpen() || !event.clipboardData) return;
-      if (!copySelection(event.clipboardData)) return;
-      event.preventDefault();
-      if (event.type === "cut") deleteSelection();
+      if (isTyping(event)) return forgetCopied();
+      if (!dialogOpen()) onCopyEvent(event);
     };
     const onPaste = (event: ClipboardEvent) => {
       const data = event.clipboardData;
       if (!data || dialogOpen()) return;
-      const files = [...data.files];
-      const typing = isTyping(event);
-      const text = data.getData("text/plain");
-      if (typing && (text || !files.length)) return;
+      if (isTyping(event) && (data.getData("text/plain") || !data.files.length)) return;
       event.preventDefault();
-      const { screen, viewport } = getState();
-      const at = lastPointer.current ?? { x: screen.width / 2, y: screen.height / 2 };
-      if (hasCopiedElements(data)) void pasteElements(data, toWorld(at, viewport));
-      // Office apps add a picture of copied text. The text is what is wanted.
-      else if (files.length && !data.types.includes("text/rtf")) void addFiles(files, at);
-      else if (text.trim()) pasteText(text, toWorld(at, viewport));
+      const { screen } = getState();
+      pasteFrom(data, lastPointer.current ?? { x: screen.width / 2, y: screen.height / 2 });
     };
+    // In another window, something else may be copied.
+    window.addEventListener("blur", forgetCopied);
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);
     window.addEventListener("drop", onDrop);
@@ -239,6 +233,7 @@ export function Canvas() {
     window.addEventListener("cut", onCopy);
     window.addEventListener("paste", onPaste);
     return () => {
+      window.removeEventListener("blur", forgetCopied);
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
@@ -462,6 +457,20 @@ export function Canvas() {
     finishGesture(!completed);
   }
 
+  function onContextMenu(event: ReactMouseEvent) {
+    if (isUi(event.target)) return;
+    event.preventDefault();
+    // A long press ends whatever the finger was doing.
+    finishGesture(true);
+    pointers.current.clear();
+    const p = { x: event.clientX, y: event.clientY };
+    lastPointer.current = p;
+    const hit = hitAt(p, false);
+    if (!hit) select([]);
+    else if (!getState().selection.includes(hit.id)) select([hit.id]);
+    useStore.setState({ menu: p, tool: "select" });
+  }
+
   const cursor = panning
     ? "cursor-grabbing"
     : space
@@ -490,7 +499,7 @@ export function Canvas() {
       onPointerCancel={onPointerUp}
       // Focus is handled above. The default would take it from a note that was just opened.
       onMouseDown={(event) => !isUi(event.target) && event.preventDefault()}
-      onContextMenu={(event) => !isUi(event.target) && event.preventDefault()}
+      onContextMenu={onContextMenu}
     >
       {/* Videos and animated images play below the canvas and show through openings in it. */}
       <LiveMediaLayer />

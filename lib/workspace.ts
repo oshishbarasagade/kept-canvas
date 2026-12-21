@@ -11,7 +11,7 @@ import {
 import { AUDIO } from "./media";
 import { fit } from "./measure";
 import { centerOf, fitRect, layoutAround, toWorld } from "./geometry";
-import { initialSize, MediaError, readMedia } from "./media";
+import { EXTENSIONS, initialSize, MediaError, readMedia } from "./media";
 import { createSaver } from "./saver";
 import {
   animateViewport,
@@ -36,6 +36,7 @@ import {
   type CanvasInfo,
   DEFAULT_CANVAS_NAME,
   type AudioElement,
+  hasAsset,
   type MediaElement,
   textOf,
   type Point,
@@ -349,6 +350,32 @@ export function download(blob: Blob, name: string) {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Name of the button that saves the files behind `els`, or null if there are none. */
+export function saveLabel(els: CanvasElement[]): string | null {
+  const files = els.filter(hasAsset);
+  if (!files.length) return null;
+  return files.length === 1 ? `Save ${files[0]!.type}` : `Save ${files.length} files`;
+}
+
+/** Saves the original files, exactly as they were added. */
+export async function saveFiles(els: CanvasElement[]) {
+  const ids = [...new Set(els.filter(hasAsset).map((el) => el.assetId))];
+  let missing = 0;
+  for (const [i, id] of ids.entries()) {
+    const asset = await db.assets.get(id);
+    if (!asset) {
+      missing++;
+      continue;
+    }
+    // Browsers drop downloads that start at the very same moment.
+    if (i) await new Promise((resolve) => setTimeout(resolve, 250));
+    const extension = EXTENSIONS[asset.mime] ?? "bin";
+    const name = /\.[a-z\d]{2,5}$/i.test(asset.name) ? asset.name : `${asset.name}.${extension}`;
+    download(asset.blob, name);
+  }
+  if (missing) toast(missing === 1 ? "One file can’t be found." : `${missing} files can’t be found.`);
 }
 
 const inTransaction = <T>(work: () => Promise<T>) =>

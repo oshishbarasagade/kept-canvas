@@ -1,6 +1,7 @@
 import {
   BringToFront,
   CopyPlus,
+  Download,
   ExternalLink,
   type LucideIcon,
   Pause,
@@ -15,6 +16,7 @@ import { toggleAudio } from "@/lib/audio";
 import { beginEdit, deleteSelection, useStore } from "@/lib/store";
 import { PAPER, swatchOf } from "@/lib/style";
 import { type CanvasElement, isColored, NOTE_COLORS, type Rect } from "@/lib/types";
+import { saveFiles, saveLabel } from "@/lib/workspace";
 import { useLook } from "./useLook";
 
 const TOP_BAR = 48;
@@ -51,6 +53,8 @@ export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect
     const label = playing ? "Pause audio" : "Play audio";
     own.push({ label, icon: playing ? Pause : Play, run: () => void toggleAudio(single) });
   }
+  const save = saveLabel(els);
+  if (save) own.push({ label: save, key: "Ctrl S", icon: Download, run: () => void saveFiles(els) });
   const actions = [...own, ...ACTIONS];
 
   const count = picking ? NOTE_COLORS.length : actions.length + (canColor ? 1 : 0);

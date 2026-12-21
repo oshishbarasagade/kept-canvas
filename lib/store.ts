@@ -74,6 +74,8 @@ type State = {
   /** The item an arrow would stick to if it were let go now. */
   targetId: string | null;
   /** The link being added or changed. */
+  /** Where the menu of a right click is open. */
+  menu: Point | null;
   linking: { id?: string; at: Point } | null;
   tool: Tool;
   options: ToolOptions;
@@ -107,6 +109,7 @@ export const initialState: State = {
   audio: null,
   shownFont: DEFAULT_SETTINGS.font,
   targetId: null,
+  menu: null,
   linking: null,
   tool: "select",
   options: { shape: "rect", arrow: "arrow", draw: "pencil" },

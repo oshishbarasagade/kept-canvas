@@ -7,6 +7,7 @@ import { getState, setDialog, toast, useStore } from "@/lib/store";
 import { acquireTabLock } from "@/lib/tab-lock";
 import { openWorkspace, releaseWorkspace, saver } from "@/lib/workspace";
 import { Canvas } from "./Canvas";
+import { ContextMenu } from "./ContextMenu";
 import { ImportDialog } from "./ImportDialog";
 import { LinkDialog } from "./LinkDialog";
 import { SearchDialog } from "./SearchDialog";
@@ -159,6 +160,7 @@ function Workspace() {
         />
       )}
       {linking && <LinkDialog />}
+      <ContextMenu />
       {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
     </main>
   );

@@ -21,6 +21,7 @@ const GROUPS: [string, [string, string][]][] = [
     [
       ["Copy, cut, paste", `${mod} C  X  V`],
       ["Duplicate", `${mod} D`],
+      ["Save image, video, audio", `${mod} S`],
       ["Undo", `${mod} Z`],
       ["Redo", `${mod} Shift Z`],
       ["Delete", "Del"],

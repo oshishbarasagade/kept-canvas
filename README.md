@@ -36,6 +36,7 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 | Edit text | Double-click, or Enter. On touch screens, tap a selected note |
 | Select several | Drag a box on empty canvas, Shift + click, or Ctrl/⌘ + A. Shift adds to the selection |
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
+| Save an image, video or audio file | Ctrl/⌘ + S, or right-click |
 | Move without snapping | Hold Ctrl/⌘ while dragging |
 | Bring to front, send to back | `]` and `[` |
 | Search notes on all canvases | Ctrl/⌘ + F |
@@ -50,6 +51,9 @@ Shift draws even shapes and straight angles. Screenshots need a browser on a com
 
 Settings has fonts, font size, theme, canvas background, grid and density. They are saved like
 everything else.
+
+Right-click, or press long on touch screens, for a menu with all actions. A copied image can be pasted
+into other apps too. Browsers don't allow that for videos, so save those instead.
 
 Click the workspace name for the list of canvases. The export menu saves a canvas or the selection
 as a PNG.

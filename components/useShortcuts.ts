@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { duplicateSelection, moveToLayer } from "@/lib/actions";
+import { duplicateSelection, moveToLayer, selectedElements } from "@/lib/actions";
 import { withContents } from "@/lib/frames";
 import { moveElement } from "@/lib/resize";
 import {
@@ -17,6 +17,7 @@ import {
   zoomStep,
   zoomToFit,
 } from "@/lib/store";
+import { saveFiles } from "@/lib/workspace";
 import { TOOL_KEYS } from "./Toolbar";
 
 const ARROWS: Record<string, [number, number]> = {
@@ -62,6 +63,8 @@ export function useShortcuts() {
         else if (key === "y") run(redo);
         else if (key === "a") run(() => select(Object.keys(elements)));
         else if (key === "d") run(duplicateSelection);
+        // Never the browser's own dialog: it would save an empty page.
+        else if (key === "s") run(() => void saveFiles(selectedElements()));
         else if (key === "=" || key === "+") run(() => zoomStep(1));
         else if (key === "-") run(() => zoomStep(-1));
         else if (key === "0") run(resetZoom);

@@ -3,6 +3,8 @@ import {
   CopyPlus,
   Download,
   ExternalLink,
+  Lock,
+  LockOpen,
   type LucideIcon,
   Pause,
   Pencil,
@@ -11,12 +13,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { type MouseEvent, useState } from "react";
-import { colorSelection, duplicateSelection, moveToLayer, openLink } from "@/lib/actions";
+import { colorSelection, duplicateSelection, moveToLayer, openLink, toggleLock } from "@/lib/actions";
 import { toggleAudio } from "@/lib/audio";
 import { beginEdit, deleteSelection, useStore } from "@/lib/store";
 import { PAPER, swatchOf } from "@/lib/style";
 import { type CanvasElement, isColored, NOTE_COLORS, type Rect } from "@/lib/types";
 import { saveFiles, saveLabel } from "@/lib/workspace";
+import { Swatch } from "./Swatch";
 import { useLook } from "./useLook";
 
 const TOP_BAR = 48;
@@ -40,7 +43,8 @@ export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect
   const look = useLook();
   const playing = useStore((s) => s.audio?.id === els[0]?.id && !!s.audio?.playing);
   const first = els.find(isColored);
-  const canColor = !!first && els.every(isColored);
+  const allLocked = els.every((el) => el.locked);
+  const canColor = !!first && !allLocked && els.every(isColored);
   const picking = coloring && canColor;
 
   // Cards have buttons of their own. Here they are again, for the keyboard.
@@ -48,14 +52,20 @@ export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect
   const own: Action[] = [];
   if (single?.type === "link") {
     own.push({ label: "Open link", icon: ExternalLink, run: () => void openLink(single.url) });
-    own.push({ label: "Edit link", icon: Pencil, run: () => beginEdit(single.id) });
+    if (!allLocked) own.push({ label: "Edit link", icon: Pencil, run: () => beginEdit(single.id) });
   } else if (single?.type === "audio") {
     const label = playing ? "Pause audio" : "Play audio";
     own.push({ label, icon: playing ? Pause : Play, run: () => void toggleAudio(single) });
   }
   const save = saveLabel(els);
   if (save) own.push({ label: save, key: "Ctrl S", icon: Download, run: () => void saveFiles(els) });
-  const actions = [...own, ...ACTIONS];
+  const lock: Action = {
+    label: allLocked ? "Unlock" : "Lock",
+    key: "Ctrl Shift L",
+    icon: allLocked ? LockOpen : Lock,
+    run: toggleLock,
+  };
+  const actions = allLocked ? [...own, lock] : [...own, ...ACTIONS.slice(0, -1), lock, ...ACTIONS.slice(-1)];
 
   const count = picking ? NOTE_COLORS.length : actions.length + (canColor ? 1 : 0);
   const width = count * BUTTON + 8;
@@ -90,7 +100,7 @@ export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect
             }}
             className="group grid size-8 place-items-center rounded-[8px]"
           >
-            <Swatch fill={swatchOf(first, name, look)} active={name === color} />
+            <Swatch fill={swatchOf(first.type, name, look)} active={name === color} />
           </button>
         ))
       ) : (
@@ -103,7 +113,7 @@ export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect
               onClick={() => setColoring(true)}
               className="icon-button has-tip group relative !size-8"
             >
-              <Swatch fill={swatchOf(first, color, look)} />
+              <Swatch fill={swatchOf(first.type, color, look)} />
               <span className={tip} aria-hidden>
                 Colour
               </span>
@@ -129,12 +139,3 @@ export function SelectionBar({ els, frame }: { els: CanvasElement[]; frame: Rect
     </div>
   );
 }
-
-const Swatch = ({ fill, active }: { fill: string; active?: boolean }) => (
-  <span
-    className={`size-[15px] rounded-full ring-1 transition-transform duration-100 group-hover:scale-110 ${
-      active ? "outline-[1.5px] outline-offset-[2.5px] outline-ink ring-transparent" : "ring-tint/20"
-    }`}
-    style={{ background: fill }}
-  />
-);

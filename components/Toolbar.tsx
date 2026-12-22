@@ -21,7 +21,11 @@ import {
 } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { setTool, type Tool, type ToolOptions, useStore } from "@/lib/store";
+import { PAPER, swatchOf } from "@/lib/style";
+import { COLORED, type ColoredType, NOTE_COLORS } from "@/lib/types";
 import { pickMedia, takeScreenshot } from "./pickMedia";
+import { Swatch } from "./Swatch";
+import { useLook } from "./useLook";
 
 type ToolItem = { tool: Tool; label: string; key: string; icon: LucideIcon; run: () => void };
 
@@ -84,7 +88,8 @@ const OPTIONS: { [K in keyof ToolOptions]: Option<ToolOptions[K]>[] } = {
 };
 
 const keepFocus = (event: MouseEvent) => event.preventDefault();
-const hasOptions = (tool: Tool): tool is keyof ToolOptions => tool in OPTIONS;
+const hasVariants = (tool: Tool): tool is keyof ToolOptions => tool in OPTIONS;
+const hasColors = (tool: Tool): tool is ColoredType => COLORED.includes(tool as ColoredType);
 
 /** Height of a button with its gap, and of everything around the buttons. */
 const SPACE = { compact: 36, comfortable: 42 };
@@ -127,7 +132,7 @@ const Separator = () => <div className="mx-2 my-1 h-px bg-line" />;
 function ToolButton({ item, active }: { item: ToolItem; active: boolean }) {
   const { tool, label, key, run } = item;
   const options = useStore((s) => s.options);
-  const choice = hasOptions(tool) ? OPTIONS[tool].find((o) => o.value === options[tool]) : undefined;
+  const choice = hasVariants(tool) ? OPTIONS[tool].find((o) => o.value === options[tool]) : undefined;
   const Icon = choice?.icon ?? item.icon;
   return (
     <div className="relative">
@@ -141,26 +146,55 @@ function ToolButton({ item, active }: { item: ToolItem; active: boolean }) {
         className={`tool-button has-tip ${active ? "is-active" : ""}`}
       >
         <Icon size={18} strokeWidth={1.6} />
-        {!(active && choice) && (
+        {!(active && hasColors(tool)) && (
           <span className="tip top-1/2 left-full ml-3.5 -translate-y-1/2" aria-hidden>
             {label} <kbd>{key}</kbd>
           </span>
         )}
       </button>
-      {active && hasOptions(tool) && <Options tool={tool} />}
+      {active && hasColors(tool) && <Options tool={tool} />}
     </div>
   );
 }
 
-/** Variants of the active tool, right beside its button. */
-function Options({ tool }: { tool: keyof ToolOptions }) {
+/** Variants and colours of the active tool, right beside its button. */
+function Options({ tool }: { tool: ColoredType }) {
+  const erasing = useStore((s) => tool === "draw" && s.options.draw === "eraser");
+  return (
+    <div className="absolute top-1/2 left-full ml-3 flex -translate-y-1/2 animate-fade flex-col rounded-[13px] bg-surface p-1 shadow-float">
+      {hasVariants(tool) && <Variants tool={tool} />}
+      {!erasing && <Colors tool={tool} />}
+    </div>
+  );
+}
+
+function Colors({ tool }: { tool: ColoredType }) {
+  const current = useStore((s) => s.colors[tool] ?? "paper");
+  const look = useLook();
+  return (
+    <div role="radiogroup" aria-label={`${tool} colour`} className="flex">
+      {NOTE_COLORS.map((name) => (
+        <button
+          key={name}
+          type="button"
+          role="radio"
+          aria-label={PAPER[name].label}
+          aria-checked={name === current}
+          onMouseDown={keepFocus}
+          onClick={() => useStore.setState((s) => ({ colors: { ...s.colors, [tool]: name } }))}
+          className="group grid h-8 w-7 place-items-center rounded-[8px]"
+        >
+          <Swatch fill={swatchOf(tool, name, look)} active={name === current} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Variants({ tool }: { tool: keyof ToolOptions }) {
   const current = useStore((s) => s.options[tool]);
   return (
-    <div
-      role="radiogroup"
-      aria-label={`${tool} options`}
-      className="absolute top-1/2 left-full ml-3 flex -translate-y-1/2 animate-fade gap-0.5 rounded-[13px] bg-surface p-1 shadow-float"
-    >
+    <div role="radiogroup" aria-label={`${tool} options`} className="flex gap-0.5">
       {OPTIONS[tool].map(({ value, label, icon: Icon }) => (
         <button
           key={value}
@@ -238,7 +272,7 @@ function MoreTools({ items, active }: { items: ToolItem[]; active: Tool }) {
           ))}
         </div>
       )}
-      {!open && inside && hasOptions(active) && <Options tool={active} />}
+      {!open && inside && hasColors(active) && <Options tool={active} />}
     </div>
   );
 }

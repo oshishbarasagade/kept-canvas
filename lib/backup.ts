@@ -186,12 +186,12 @@ export function parseElement(
     throw bad;
   }
   const color = NOTE_COLORS.includes(raw.color as NoteColor) && { color: raw.color as NoteColor };
-  const base = { id, canvasId: canvas, x, y, width, height, z };
+  const base = { id, canvasId: canvas, x, y, width, height, z, ...(raw.locked === true && { locked: true as const }) };
   if (raw.type === "note" && typeof raw.text === "string") {
     return { ...base, type: "note", text: raw.text, ...color };
   }
   if (raw.type === "text" && typeof raw.text === "string" && isPositive(raw.fontSize)) {
-    return { ...base, type: "text", text: raw.text, fontSize: raw.fontSize, autoWidth: raw.autoWidth === true };
+    return { ...base, type: "text", text: raw.text, fontSize: raw.fontSize, autoWidth: raw.autoWidth === true, ...color };
   }
   if ((raw.type === "image" || raw.type === "video") && typeof raw.assetId === "string") {
     if (kindOf(raw.assetId) !== raw.type) {
@@ -237,7 +237,7 @@ export function parseElement(
     return { ...base, type: "todo", items, ...color };
   }
   if (raw.type === "frame" && typeof raw.title === "string") {
-    return { ...base, type: "frame", title: raw.title.slice(0, 200) };
+    return { ...base, type: "frame", title: raw.title.slice(0, 200), ...color };
   }
   if (raw.type === "link" && typeof raw.url === "string" && typeof raw.title === "string") {
     const url = parseUrl(raw.url);

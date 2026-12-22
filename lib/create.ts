@@ -1,7 +1,7 @@
 import { connectTarget, withEnds } from "./connect";
 import { fromPoints, simplify } from "./draw";
 import { touches } from "./hit";
-import { getState, recordHistory, select, setTool, topZ, updateLive, useStore } from "./store";
+import { getState, recordHistory, select, setTool, toolColor, topZ, updateLive, useStore } from "./store";
 import type { ArrowElement, CanvasElement, Changes, DrawElement, FrameElement, Point, ShapeElement } from "./types";
 
 /** An item being drawn with the pointer, from pressing to letting go. */
@@ -101,7 +101,7 @@ function createEraser(start: Point): Creation {
   const erased: Changes = {};
   const erase = (points: Point[]) => {
     const hits = all().filter(
-      (el) => el.type === "draw" && points.some((p) => touches(el, p, screenSize(8))),
+      (el) => el.type === "draw" && !el.locked && points.some((p) => touches(el, p, screenSize(8))),
     );
     if (!hits.length) return;
     for (const el of hits) erased[el.id] = el;
@@ -123,15 +123,15 @@ export function beginCreation(tool: DrawingTool, start: Point): Creation {
   const base = { id: crypto.randomUUID() as string, canvasId, ...start, width: 1, height: 1, z: topZ() + 1 };
   select([]);
   if (tool === "shape") {
-    return createBox({ ...base, type: "shape", kind: options.shape }, start, { width: 180, height: 120 });
+    return createBox({ ...base, type: "shape", kind: options.shape, ...toolColor(tool) }, start, { width: 180, height: 120 });
   }
   if (tool === "frame") {
     // Frames go to the back, so that they never cover what they are put around.
     const z = all().reduce((min: number, el: CanvasElement) => Math.min(min, el.z), 1) - 1;
-    return createBox({ ...base, z, type: "frame", title: "Frame" }, start, { width: 480, height: 320 });
+    return createBox({ ...base, z, type: "frame", title: "Frame", ...toolColor(tool) }, start, { width: 480, height: 320 });
   }
-  if (tool === "arrow") return createArrow({ ...base, type: "arrow", head: options.arrow === "arrow" }, start);
+  if (tool === "arrow") return createArrow({ ...base, type: "arrow", head: options.arrow === "arrow", ...toolColor(tool) }, start);
   if (options.draw === "eraser") return createEraser(start);
   const { id, z } = base;
-  return createDrawing({ id, canvasId, z, type: "draw", stroke: screenSize(3) }, start);
+  return createDrawing({ id, canvasId, z, type: "draw", stroke: screenSize(3), ...toolColor(tool) }, start);
 }

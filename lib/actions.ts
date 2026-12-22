@@ -21,12 +21,39 @@ export const selectedWithContents = () =>
 
 const toChanges = (els: CanvasElement[]): Changes => Object.fromEntries(els.map((el) => [el.id, el]));
 
+const unlocked = (els: CanvasElement[]) => els.filter((el) => !el.locked);
+
+/** Locks the selection, or unlocks it if all of it is locked. Frames take along what is in them. */
+export function toggleLock() {
+  const selected = selectedElements();
+  if (!selected.length) return;
+  const lock = !selected.every((el) => el.locked);
+  commit(
+    toChanges(
+      selectedWithContents()
+        .filter((el) => !!el.locked !== lock)
+        .map(({ locked: _, ...el }) => (lock ? { ...el, locked: true } : el) as CanvasElement),
+    ),
+  );
+}
+
+export function unlockAll() {
+  const els = Object.values(getState().elements).filter((el) => el.locked);
+  commit(toChanges(els.map(({ locked: _, ...el }) => el as CanvasElement)));
+  select(els.map((el) => el.id));
+}
+
+/** What can be changed right now, for "select all". */
+export const selectAll = () => select(unlocked(Object.values(getState().elements)).map((el) => el.id));
+
 /** Adds copies of `els` on top of everything, moved by `offset`, and selects them. */
 function addCopies(els: CanvasElement[], offset: Point) {
   const { canvasId } = getState();
   const base = topZ();
   const ids = new Map(els.map((el) => [el.id, crypto.randomUUID() as string]));
-  const copies = [...els].sort(byLayer).map((el, i) => {
+  const copies = [...els].sort(byLayer).map(({ locked: _, ...rest }, i) => {
+    // A copy is there to be moved, so it is never locked.
+    const el = rest as CanvasElement;
     const copy = { ...moveElement(el, offset.x, offset.y), id: ids.get(el.id)!, canvasId, z: base + i + 1 };
     if (copy.type !== "arrow") return copy;
     // Copied arrows hold on to the copies, not to the originals.
@@ -45,7 +72,7 @@ export function duplicateSelection() {
 }
 
 export function moveToLayer(where: "front" | "back") {
-  const els = selectedElements();
+  const els = unlocked(selectedElements());
   const moving = new Set(els.map((el) => el.id));
   const rest = Object.values(getState().elements).filter((el) => !moving.has(el.id));
   if (!els.length || !rest.length) return;
@@ -57,7 +84,7 @@ export function moveToLayer(where: "front" | "back") {
 }
 
 export function colorSelection(color: NoteColor) {
-  commit(toChanges(selectedElements().filter(isColored).map((el) => ({ ...el, color }))));
+  commit(toChanges(unlocked(selectedElements()).filter(isColored).map((el) => ({ ...el, color }))));
 }
 
 let lastPaste = { x: NaN, y: NaN, count: 0 };

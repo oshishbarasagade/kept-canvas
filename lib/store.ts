@@ -15,7 +15,9 @@ import {
   type CanvasElement,
   type CanvasInfo,
   type Changes,
+  type ColoredType,
   DEFAULT_SETTINGS,
+  type NoteColor,
   type Point,
   type Settings,
   type Size,
@@ -79,6 +81,8 @@ type State = {
   linking: { id?: string; at: Point } | null;
   tool: Tool;
   options: ToolOptions;
+  /** Colour for new items, per tool. */
+  colors: Partial<Record<ColoredType, NoteColor>>;
   dialog: "search" | "shortcuts" | "settings" | null;
   importing: ImportSource | null;
   folder: FolderState | null;
@@ -113,6 +117,7 @@ export const initialState: State = {
   linking: null,
   tool: "select",
   options: { shape: "rect", arrow: "arrow", draw: "pencil" },
+  colors: {},
   dialog: null,
   importing: null,
   folder: null,
@@ -228,15 +233,23 @@ export function setDialog(dialog: State["dialog"]) {
   set({ dialog });
 }
 
+/** The colour chosen for a tool, in the form items store it. */
+export function toolColor(type: ColoredType): { color?: NoteColor } {
+  const color = getState().colors[type];
+  return color && color !== "paper" ? { color } : {};
+}
+
 export const setTool = (tool: Tool) => set({ tool });
 
 export const topZ = () =>
   Object.values(getState().elements).reduce((max, el) => Math.max(max, el.z), 0);
 
 export function deleteSelection() {
-  const { selection } = getState();
+  const { selection, elements } = getState();
   if (!selection.length) return;
-  commit(Object.fromEntries(selection.map((id) => [id, null])), { immediate: true });
+  const free = selection.filter((id) => !elements[id]?.locked);
+  if (free.length < selection.length) toast("Locked items stay. Unlock them to delete them.");
+  if (free.length) commit(Object.fromEntries(free.map((id) => [id, null])), { immediate: true });
 }
 
 /** Set by the module that measures text, which itself needs the store. */
@@ -251,6 +264,7 @@ let editOrigin: CanvasElement | null = null;
 export function beginEdit(id: string) {
   endEdit();
   const el = getState().elements[id];
+  if (el?.locked) return;
   if (el?.type === "link") return set({ linking: { id, at: el } });
   if (el?.type !== "note" && el?.type !== "text" && el?.type !== "frame" && el?.type !== "todo") return;
   editOrigin = el;

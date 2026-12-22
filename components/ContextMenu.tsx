@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { duplicateSelection, moveToLayer, selectedElements } from "@/lib/actions";
+import { duplicateSelection, moveToLayer, selectAll, selectedElements, toggleLock, unlockAll } from "@/lib/actions";
 import { pasteFromMenu, runCopy } from "@/lib/clipboard";
 import { isApple } from "@/lib/platform";
-import { deleteSelection, getState, select, useStore, zoomToFit } from "@/lib/store";
+import { deleteSelection, getState, useStore, zoomToFit } from "@/lib/store";
 import type { Point } from "@/lib/types";
 import { saveFiles, saveLabel } from "@/lib/workspace";
 
@@ -18,24 +18,34 @@ function entriesFor(at: Point): Entry[] {
     return [
       paste,
       "line",
-      { label: "Select all", keys: mod("A"), run: () => select(Object.keys(getState().elements)) },
+      { label: "Select all", keys: mod("A"), run: selectAll },
       { label: "Fit to screen", keys: "Shift 1", run: zoomToFit },
+      ...(Object.values(getState().elements).some((el) => el.locked)
+        ? [{ label: "Unlock all", run: unlockAll }]
+        : []),
     ];
   }
   const save = saveLabel(els);
+  const locked = els.every((el) => el.locked);
+  const lock: Entry = { label: locked ? "Unlock" : "Lock", keys: isApple ? "⇧⌘L" : "Ctrl Shift L", run: toggleLock };
   return [
     ...(save
       ? ([{ label: save, keys: mod("S"), run: () => void saveFiles(els) }, "line"] satisfies Entry[])
       : []),
     { label: "Copy", keys: mod("C"), run: () => runCopy("copy") },
-    { label: "Cut", keys: mod("X"), run: () => runCopy("cut") },
+    ...(locked ? [] : [{ label: "Cut", keys: mod("X"), run: () => runCopy("cut") }]),
     paste,
     { label: "Duplicate", keys: mod("D"), run: duplicateSelection },
     "line",
-    { label: "Bring to front", keys: "]", run: () => moveToLayer("front") },
-    { label: "Send to back", keys: "[", run: () => moveToLayer("back") },
-    "line",
-    { label: "Delete", keys: "Del", run: deleteSelection, danger: true },
+    ...(locked
+      ? [lock]
+      : ([
+          { label: "Bring to front", keys: "]", run: () => moveToLayer("front") },
+          { label: "Send to back", keys: "[", run: () => moveToLayer("back") },
+          lock,
+          "line",
+          { label: "Delete", keys: "Del", run: deleteSelection, danger: true },
+        ] satisfies Entry[])),
   ];
 }
 

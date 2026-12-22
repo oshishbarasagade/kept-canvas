@@ -35,6 +35,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["Move without snapping", `${mod} drag`],
       ["Nudge", "Arrow keys"],
       ["Front, back", "]  ["],
+      ["Lock, unlock", `${mod} Shift L`],
     ],
   ],
   [

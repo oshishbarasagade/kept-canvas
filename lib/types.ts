@@ -5,7 +5,13 @@ export type Rect = Point & Size;
 /** Screen position = world position * zoom + (x, y). */
 export type Viewport = { x: number; y: number; zoom: number };
 
-type ElementBase = Rect & { id: string; canvasId: string; z: number };
+type ElementBase = Rect & {
+  id: string;
+  canvasId: string;
+  z: number;
+  /** Can't be moved, changed or deleted until it is unlocked. */
+  locked?: true;
+};
 
 export const NOTE_COLORS = ["paper", "sand", "rose", "sage", "sky", "graphite"] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
@@ -23,6 +29,7 @@ export type TextElement = ElementBase & {
   fontSize: number;
   /** The box hugs its text until the user sets a width. */
   autoWidth: boolean;
+  color?: NoteColor;
 };
 
 export type MediaElement = ElementBase & {
@@ -64,7 +71,7 @@ export type DrawElement = ElementBase & {
   color?: NoteColor;
 };
 
-export type FrameElement = ElementBase & { type: "frame"; title: string };
+export type FrameElement = ElementBase & { type: "frame"; title: string; color?: NoteColor };
 export type TodoItem = { text: string; done: boolean };
 export type TodoElement = ElementBase & { type: "todo"; items: TodoItem[]; color?: NoteColor };
 
@@ -151,9 +158,10 @@ export const isMedia = (el: CanvasElement): el is MediaElement =>
 export const hasAsset = (el: CanvasElement): el is MediaElement | AudioElement =>
   isMedia(el) || el.type === "audio";
 
-export type ColoredElement = NoteElement | TodoElement | ShapeElement | ArrowElement | DrawElement;
-export const isColored = (el: CanvasElement): el is ColoredElement =>
-  ["note", "todo", "shape", "arrow", "draw"].includes(el.type);
+export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame"] as const;
+export type ColoredType = (typeof COLORED)[number];
+export type ColoredElement = Extract<CanvasElement, { type: ColoredType }>;
+export const isColored = (el: CanvasElement): el is ColoredElement => COLORED.includes(el.type as ColoredType);
 
 /** Words by which an item can be found and copied. */
 export function textOf(el: CanvasElement): string {

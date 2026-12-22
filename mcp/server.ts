@@ -360,6 +360,7 @@ function createServer() {
 const oneLine = (value: string) => value.replace(/\s*\n\s*/g, " ").trim();
 
 async function edit(ws: Workspace, el: CanvasElement, change: ItemEdit): Promise<CallToolResult> {
+  if (el.locked) throw new ProblemError("This item is locked in Kept. The user has to unlock it there first.");
   const outcome = await sendRequest(ws.folder, { canvasId: el.canvasId, add: [], edit: [change] }, []);
   const after = { ...el, ...(change.type === "todo" ? { items: change.items } : { text: change.text }) } as CanvasElement;
   return text(`${outcome}\n${describe(ws, after)}`);

@@ -1,4 +1,4 @@
-import type { Appearance, ColoredElement, NoteColor } from "./types";
+import type { Appearance, ColoredType, NoteColor } from "./types";
 
 /** Looks of canvas items, shared by the screen, the text editor and image export. */
 export const RADIUS = 6;
@@ -107,6 +107,13 @@ export function paperOf(el: { color?: NoteColor }, look: Look) {
 export const lineColor = (color: NoteColor | undefined, look: Look) =>
   color && color !== "paper" ? LINES[color] : look.ink;
 
-/** Colour of a swatch for the given item. */
-export const swatchOf = (el: ColoredElement, color: NoteColor, look: Look) =>
-  el.type === "note" || el.type === "todo" ? PAPER[color].fill : lineColor(color, look);
+/** Frames get a hint of their colour, so that what is in them stays readable. */
+export function frameOf(el: { color?: NoteColor }, look: Look) {
+  if (!el.color || el.color === "paper") return { fill: look.area, line: look.areaLine, title: look.muted };
+  const line = lineColor(el.color, look);
+  return { fill: `${line}24`, line: `${line}a6`, title: line };
+}
+
+/** Colour of a swatch for the given kind of item. */
+export const swatchOf = (type: ColoredType, color: NoteColor, look: Look) =>
+  type === "note" || type === "todo" ? PAPER[color].fill : lineColor(color, look);

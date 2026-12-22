@@ -2,7 +2,7 @@ import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { FRAME_TITLE } from "@/lib/hit";
 import { fit, LINE_HEIGHT, NOTE, TODO } from "@/lib/measure";
 import { endEdit, updateLive, useStore } from "@/lib/store";
-import { paperOf } from "@/lib/style";
+import { frameOf, lineColor, paperOf } from "@/lib/style";
 import { editTodo } from "@/lib/todo";
 import { textOf } from "@/lib/types";
 import { useLook } from "./useLook";
@@ -51,7 +51,12 @@ function Editor({ id }: { id: string }) {
     // Same glyph spacing as on the canvas, so nothing shifts when editing starts.
     textRendering: "geometricPrecision",
     whiteSpace: hugging || isFrame ? "pre" : "pre-wrap",
-    color: el.type === "note" || el.type === "todo" ? paperOf(el, look).ink : look.ink,
+    color:
+      el.type === "note" || el.type === "todo"
+        ? paperOf(el, look).ink
+        : el.type === "frame"
+          ? frameOf(el, look).title
+          : lineColor(el.color, look),
   };
 
   function change(value: string) {

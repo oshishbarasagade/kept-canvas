@@ -37,6 +37,7 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 | Select several | Drag a box on empty canvas, Shift + click, or Ctrl/⌘ + A. Shift adds to the selection |
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
 | Save an image, video or audio file | Ctrl/⌘ + S, or right-click |
+| Lock or unlock | Ctrl/⌘ + Shift + L, or the lock above the selected item |
 | Move without snapping | Hold Ctrl/⌘ while dragging |
 | Bring to front, send to back | `]` and `[` |
 | Search notes on all canvases | Ctrl/⌘ + F |

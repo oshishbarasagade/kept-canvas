@@ -20,6 +20,7 @@ import {
   recordHistory,
   select,
   setViewport,
+  toolColor,
   topZ,
   updateLive,
   useStore,
@@ -58,6 +59,7 @@ const hitAt = (p: Point, touch: boolean) => {
 function cardAction(el: CanvasElement, p: Point): (() => void) | null {
   if (el.type === "link") return linkHit(el, p) ? () => void openLink(el.url) : null;
   if (el.type === "todo") {
+    if (el.locked) return null;
     const index = todoHit(el, p);
     if (index < 0) return null;
     const items = el.items.map((item, i) => (i === index ? { ...item, done: !item.done } : item));
@@ -87,7 +89,7 @@ function place(tool: "note" | "text" | "todo" | "link", at: Point) {
   const { canvasId } = getState();
   if (tool === "todo") {
     const items = [{ text: "", done: false }];
-    const el = fit({ id, canvasId, type: "todo", ...at, width: TODO.width, height: 0, z, items });
+    const el = fit({ id, canvasId, type: "todo", ...at, width: TODO.width, height: 0, z, items, ...toolColor(tool) });
     return createAndEdit({ ...el, x: at.x - el.width / 2, y: at.y - el.height / 2 });
   }
   if (tool === "note") {
@@ -102,6 +104,7 @@ function place(tool: "note" | "text" | "todo" | "link", at: Point) {
       height,
       z,
       text: "",
+      ...toolColor(tool),
     });
   } else {
     const el = fitText({
@@ -115,6 +118,7 @@ function place(tool: "note" | "text" | "todo" | "link", at: Point) {
       text: "",
       fontSize: TEXT.fontSize,
       autoWidth: true,
+      ...toolColor(tool),
     });
     createAndEdit({ ...el, y: at.y - el.height / 2 });
   }
@@ -303,7 +307,7 @@ export function Canvas() {
       width: rect.width / viewport.zoom,
       height: rect.height / viewport.zoom,
     };
-    const touched = Object.values(elements).filter((el) => intersects(el, area)).map((el) => el.id);
+    const touched = Object.values(elements).filter((el) => !el.locked && intersects(el, area)).map((el) => el.id);
     setBox(rect);
     useStore.setState({ moving: true });
     select([...new Set([...g.before, ...touched])]);
@@ -386,8 +390,19 @@ export function Canvas() {
     } else if (g?.kind === "press") {
       if (Math.hypot(p.x - g.start.x, p.y - g.start.y) < DRAG_THRESHOLD) return;
       const { elements, selection } = getState();
+      if (g.hit.locked) {
+        // Locked items are like the canvas itself: dragging starts a selection on top of them.
+        if (event.pointerType === "touch") return startPan(p);
+        const others = event.shiftKey ? selection.filter((id) => id !== g.hit.id) : [];
+        const around: Gesture = { kind: "box", start: g.start, before: others };
+        gesture.current = around;
+        return drawBox(around, p);
+      }
       if (!selection.includes(g.hit.id)) return;
-      const before = withContents(selection.flatMap((id) => elements[id] ?? []), Object.values(elements));
+      const before = withContents(
+        selection.flatMap((id) => elements[id] ?? []),
+        Object.values(elements),
+      ).filter((el) => !el.locked);
       const moving = new Set(before.map((el) => el.id));
       const { viewport, screen } = getState();
       const view = visibleWorld(viewport, screen);

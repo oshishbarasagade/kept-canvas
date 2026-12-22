@@ -1,7 +1,7 @@
 import type Konva from "konva";
 import { FRAME_TITLE } from "./hit";
 import { LINE_HEIGHT, NOTE, TODO, todoRows, todoTextWidth } from "./measure";
-import { type Look, lineColor, paperOf, RADIUS } from "./style";
+import { frameOf, type Look, lineColor, paperOf, RADIUS } from "./style";
 import type { AudioElement, CanvasElement, LinkElement, Point, TodoElement } from "./types";
 import { hostOf } from "./url";
 
@@ -153,7 +153,7 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
           width: el.width,
           wrap: el.autoWidth ? "none" : "word",
           text: el.text,
-          fill: look.ink,
+          fill: lineColor(el.color, look),
           fontSize: el.fontSize,
         },
       ];
@@ -194,14 +194,15 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
           lineJoin: "round",
         },
       ];
-    case "frame":
+    case "frame": {
+      const colors = frameOf(el, look);
       return [
         {
           kind: "Rect",
           ...box,
           cornerRadius: 10,
-          fill: look.area,
-          stroke: look.areaLine,
+          fill: colors.fill,
+          stroke: colors.line,
           strokeWidth: 1,
           strokeScaleEnabled: false,
         },
@@ -212,10 +213,11 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
           y: el.y - FRAME_TITLE + 2,
           width: el.width,
           text: el.title,
-          fill: look.muted,
+          fill: colors.title,
           fontSize: 13,
         },
       ];
+    }
     case "link": {
       const middle = el.y + el.height / 2;
       const host = hostOf(el.url);

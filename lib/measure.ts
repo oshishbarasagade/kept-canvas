@@ -79,6 +79,9 @@ export function fit<T extends CanvasElement>(el: T): T {
  * and with the old font the items get their old size back.
  */
 export function refit() {
+  // The ruler remembers its last text, measured before the font was there.
+  ruler?.destroy();
+  ruler = null;
   useStore.setState((s) => ({
     elements: Object.fromEntries(Object.entries(s.elements).map(([id, el]) => [id, fit(el)])),
   }));

@@ -50,14 +50,21 @@ export function SelectionFrame() {
   const way = single && resizeWay(single);
   const hasText = single?.type === "text" || single?.type === "note";
   const sides: Handle[] = way === "width" || (hasText && frame.height >= 48) ? ["e", "w"] : [];
-  const handles = way === "width" ? sides : [...CORNERS, ...sides];
+  const locked = els.some((el) => el.locked);
+  const handles = locked ? [] : way === "width" ? sides : [...CORNERS, ...sides];
 
   if (single?.type === "arrow") {
     return (
       <>
         {targetOutline}
-        <ArrowEnd arrow={single} end="start" />
-        <ArrowEnd arrow={single} end="end" />
+        {single.locked ? (
+          <Outline rect={frame} testId="selection" className="rounded-[8px] border border-dashed border-mark/60" />
+        ) : (
+          <>
+            <ArrowEnd arrow={single} end="start" />
+            <ArrowEnd arrow={single} end="end" />
+          </>
+        )}
         {!moving && <SelectionBar key={single.id} els={els} frame={frame} />}
       </>
     );
@@ -72,7 +79,7 @@ export function SelectionFrame() {
       <Outline
         rect={frame}
         testId="selection"
-        className={`rounded-[8px] border-mark ${single ? "border-[1.5px]" : "border"}`}
+        className={`rounded-[8px] border-mark ${locked ? "border-dashed" : ""} ${single ? "border-[1.5px]" : "border"}`}
       >
         {!editing && handles.map((h) => <ResizeHandle key={h} handle={h} els={els} />)}
       </Outline>

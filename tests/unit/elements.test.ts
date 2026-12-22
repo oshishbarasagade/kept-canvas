@@ -154,6 +154,12 @@ describe("items from backups", () => {
   const box = { id: "x", canvasId: "c1", x: 0, y: 0, width: 10, height: 10, z: 0 };
   const parse = (raw: object) => parseElement({ ...box, ...raw }, (id) => (id === "song" ? "audio" : undefined));
 
+  it("keeps locks, and the colours of frames and texts", () => {
+    expect(parse({ type: "frame", title: "A", color: "rose", locked: true })).toMatchObject({ color: "rose", locked: true });
+    expect(parse({ type: "text", text: "A", fontSize: 24, color: "sage" })).toMatchObject({ color: "sage" });
+    expect(parse({ type: "frame", title: "A", color: "pink", locked: "yes" })).not.toHaveProperty("locked");
+  });
+
   it("accepts every new type", () => {
     expect(parse({ type: "shape", kind: "ellipse", color: "sky" })).toMatchObject({ kind: "ellipse", color: "sky" });
     expect(parse({ ...arrow, extra: 1 })).toEqual(arrow);

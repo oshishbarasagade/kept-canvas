@@ -39,7 +39,8 @@ function label(ws: Workspace, id: string | undefined) {
 }
 
 export function describe(ws: Workspace, el: CanvasElement): string {
-  const head = `- ${typeName(el.type)} [${shortId(el.id)}]`;
+  const lock = el.locked ? ", locked" : "";
+  const head = `- ${typeName(el.type)} [${shortId(el.id)}]${lock}`;
   const color = "color" in el && el.color ? ` (${el.color})` : "";
   if (el.type === "note" || el.type === "text") {
     if (!el.text.trim()) return `${head}${color}: (empty)`;
@@ -61,10 +62,10 @@ export function describe(ws: Workspace, el: CanvasElement): string {
     return `${head}: ${title}${media.name} (${facts.join(", ")})\n    file: ${media.file}`;
   }
   if (el.type === "link") return `${head}: ${el.title ? `${el.title} – ` : ""}${el.url}`;
-  if (el.type === "frame") return `${head}: ${el.title || "(untitled)"}`;
+  if (el.type === "frame") return `${head}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "arrow") {
     const word = el.head ? "→" : "—";
-    return `- ${el.head ? "arrow" : "line"} [${shortId(el.id)}]${color}: ${label(ws, el.startId)} ${word} ${label(ws, el.endId)}`;
+    return `- ${el.head ? "arrow" : "line"} [${shortId(el.id)}]${lock}${color}: ${label(ws, el.startId)} ${word} ${label(ws, el.endId)}`;
   }
   return `${head}${color}${el.type === "shape" ? `: ${el.kind}` : ""}`;
 }

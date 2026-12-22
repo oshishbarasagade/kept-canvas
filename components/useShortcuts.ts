@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { duplicateSelection, moveToLayer, selectedElements } from "@/lib/actions";
+import { duplicateSelection, moveToLayer, selectAll, selectedElements, toggleLock } from "@/lib/actions";
 import { withContents } from "@/lib/frames";
 import { moveElement } from "@/lib/resize";
 import {
@@ -30,7 +30,7 @@ const ARROWS: Record<string, [number, number]> = {
 function nudge([dx, dy]: [number, number], step: number) {
   const { selection, elements } = getState();
   const selected = selection.flatMap((id) => elements[id] ?? []);
-  const els = withContents(selected, Object.values(elements));
+  const els = withContents(selected, Object.values(elements)).filter((el) => !el.locked);
   commit(Object.fromEntries(els.map((el) => [el.id, moveElement(el, dx * step, dy * step)])));
 }
 
@@ -38,7 +38,7 @@ export function useShortcuts() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      const { selection, elements, moving } = getState();
+      const { selection, moving } = getState();
       const key = event.key.toLowerCase();
       // AltGr counts as Ctrl + Alt on Windows. Many keyboards need it to type [ and ].
       const altGr = event.getModifierState("AltGraph");
@@ -61,7 +61,8 @@ export function useShortcuts() {
       if (mod) {
         if (key === "z") run(event.shiftKey ? redo : undo);
         else if (key === "y") run(redo);
-        else if (key === "a") run(() => select(Object.keys(elements)));
+        else if (key === "a") run(selectAll);
+        else if (key === "l" && event.shiftKey) run(toggleLock);
         else if (key === "d") run(duplicateSelection);
         // Never the browser's own dialog: it would save an empty page.
         else if (key === "s") run(() => void saveFiles(selectedElements()));

@@ -97,14 +97,17 @@ function applyEdits(request: CanvasRequest, current: Record<string, CanvasElemen
     const el = current[edit.id];
     if (!el) throw new RequestError("The item is no longer on the canvas.");
     const conflict = new RequestError("The item was changed in the meantime. Read it again first.");
+    const locked = new RequestError("The item is locked in Kept. The user has to unlock it first.");
     const check = (raw: CanvasElement) => fit(parseElement(raw, () => undefined));
     if (edit.type === "text" && (el.type === "note" || el.type === "text")) {
       if (el.text === edit.text) return [];
+      if (el.locked) throw locked;
       if (el.text !== edit.was) throw conflict;
       return [check({ ...el, text: edit.text })];
     }
     if (edit.type === "todo" && el.type === "todo") {
       if (same(el.items, edit.items)) return [];
+      if (el.locked) throw locked;
       if (!same(el.items, edit.was)) throw conflict;
       return [check({ ...el, items: edit.items })];
     }

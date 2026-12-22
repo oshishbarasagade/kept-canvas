@@ -131,26 +131,30 @@ export function addLink(url: string, title: string, at: Point) {
   const id = crypto.randomUUID();
   const { canvasId } = getState();
   const box = { x: at.x - width / 2, y: at.y - height / 2, width, height };
-  commit({ [id]: { id, canvasId, type: "link", ...box, z: topZ() + 1, url, title, ...toolColor("link") } }, { immediate: true });
+  const link: LinkElement = { id, canvasId, type: "link", ...box, z: topZ() + 1, url, title, ...toolColor("link") };
+  commit({ [id]: fit(link) }, { immediate: true });
   select([id]);
   if (getState().settings.linkPreviews) void loadPreview(id);
 }
 
-export function changeLink(id: string, url: string, title: string) {
+export function changeLink(id: string, url: string, title: string, caption: string) {
   const el = getState().elements[id];
   if (el?.type !== "link") return;
-  if (url === el.url) return commit({ [id]: fit({ ...el, title }) });
-  commit({ [id]: { ...withoutPreview(el), url, title } });
+  if (url === el.url) return commit({ [id]: fit({ ...el, title, caption }) });
+  const { preview: _, assetId: __, ...plain } = el;
+  commit({ [id]: fit({ ...plain, url, title, caption }) });
   if (getState().settings.linkPreviews) void loadPreview(id);
 }
 
-function withoutPreview({ preview: _, assetId: __, ...el }: LinkElement): LinkElement {
-  return { ...el, height: LINK.height };
-}
-
-export function hidePreview(id: string) {
+/** Shows or hides the picture of a link, or its text. One of both always stays. */
+export function toggleLinkPart(id: string, part: "hidePicture" | "hideInfo") {
   const el = getState().elements[id];
-  if (el?.type === "link" && !el.locked) commit({ [id]: withoutPreview(el) });
+  if (el?.type !== "link" || el.locked) return;
+  if (part === "hidePicture" && !el.assetId) return void loadPreview(id, true);
+  const other = part === "hidePicture" ? "hideInfo" : "hidePicture";
+  const { [part]: hidden, [other]: otherHidden, ...rest } = el;
+  const next = hidden ? { ...rest, ...(otherHidden && { [other]: true as const }) } : { ...rest, [part]: true as const };
+  commit({ [id]: fit(next as LinkElement) });
 }
 
 /** Without access to the opened page and without telling it where the visitor came from. */

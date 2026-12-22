@@ -39,8 +39,8 @@ in `npm run dev`, links stay plain.
 | Select several | Drag a box on empty canvas, Shift + click, or Ctrl/⌘ + A. Shift adds to the selection |
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
 | Save an image, video or audio file | Ctrl/⌘ + S, or right-click |
-| Colour, line width, fill, opacity | The coloured dot above the selected item. The last colour is any you like |
-| Lock or unlock | Ctrl/⌘ + Shift + L, or the lock above the selected item |
+| Colour, line width, fill, opacity | **Colour** in the panel of the selected item. The last circle opens a picker for any colour |
+| Lock or unlock | Ctrl/⌘ + Shift + L, or **Lock** in the panel |
 | Move without snapping | Hold Ctrl/⌘ while dragging |
 | Bring to front, send to back | `]` and `[` |
 | Search notes on all canvases | Ctrl/⌘ + F |
@@ -51,7 +51,11 @@ in `npm run dev`, links stay plain.
 Videos start muted and by themselves, up to eight at a time to avoid lag. The buttons in their corner
 play, pause and turn on the sound.
 
-New links show the title, text and picture of their website. YouTube and Vimeo videos play inside the
+While something is selected, the tools make room for a panel with everything you can do with it. The
+arrow on top, Escape or a click on empty canvas brings the tools back.
+
+Links show the title, text and picture of their website. **Preview** and **Link info** in the panel hide
+either part, **Rename** and **Caption** add your own words. YouTube and Vimeo videos play inside the
 card, once you click them.
 
 Arrows that start or end on an item stick to it. Frames take everything along whose middle is inside.

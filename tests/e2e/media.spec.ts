@@ -17,6 +17,7 @@ test("adds files with the toolbar buttons", async ({ page }) => {
     await page.getByRole("button", { name }).click();
     await expect(page.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
     await (await chooser).setFiles(fixture(file));
+    await page.getByRole("button", { name: "Back to the tools" }).click();
     await expect(page.getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "true");
   }
   await expect.poll(() => readStore(page, "elements")).toHaveLength(2);

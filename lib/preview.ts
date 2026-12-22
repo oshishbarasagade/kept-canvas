@@ -1,8 +1,8 @@
 import { db } from "./db";
 import { parsePreview } from "./backup";
 import { fit, LINK } from "./measure";
-import { getState, toast } from "./store";
-import type { Asset, LinkPreview } from "./types";
+import { amend, getState, toast } from "./store";
+import type { Asset, CanvasElement, LinkPreview } from "./types";
 import { hostOf } from "./url";
 import { changeCanvas, saver } from "./workspace";
 
@@ -99,13 +99,27 @@ export async function loadPreview(id: string, asked = false) {
     if (asset) await saver.track(() => db.assets.put(asset));
     // A drag would put back the link as it was when the drag began.
     while (getState().moving) await new Promise((resolve) => setTimeout(resolve, 150));
-    await changeCanvas(canvasId, [], (current) => {
-      const link = current[id];
-      if (link?.type !== "link" || link.url !== url || link.locked) return [];
+    const fill = (link: CanvasElement) => {
+      if (link.type !== "link" || link.url !== url) return link;
       const width = Math.max(link.width, LINK.width);
-      return [fit({ ...link, width, preview, ...(asset && { assetId: asset.id }) })];
-    });
+      return fit({ ...link, width, preview, ...(asset && { assetId: asset.id }) });
+    };
+    if (getState().canvasId === canvasId) amend(id, fill);
+    else await changeCanvas(canvasId, [], (current) => (current[id] ? [fill(current[id])] : []));
   } catch {
     failed("The preview couldn’t be saved.");
+  }
+}
+
+const tried = new Set<string>();
+
+/** Links from before there were previews, or from a time without internet, get theirs now. */
+export async function loadMissingPreviews(canvasId: string) {
+  if (!getState().settings.linkPreviews || !navigator.onLine) return;
+  for (const el of Object.values(getState().elements)) {
+    if (getState().canvasId !== canvasId) return;
+    if (el.type !== "link" || el.preview || tried.has(el.id)) continue;
+    tried.add(el.id);
+    await loadPreview(el.id);
   }
 }

@@ -190,7 +190,7 @@ export async function preview(address) {
     // YouTube shows servers a page without content, but answers this.
     const api = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${video}`)}`;
     const info = JSON.parse(toText(await load(api, { accept: "application/json", max: MAX_HTML, signal })));
-    page = { title: String(info.title ?? ""), description: String(info.author_name ?? ""), icon: "https://www.youtube.com/favicon.ico" };
+    page = { title: String(info.title ?? ""), description: "", icon: "https://www.youtube.com/favicon.ico" };
     images = ["maxresdefault", "mqdefault"].map((size) => `https://i.ytimg.com/vi/${video}/${size}.jpg`);
   } else {
     const loaded = await load(target, { accept: "text/html,application/xhtml+xml", max: MAX_HTML, partial: true, signal });

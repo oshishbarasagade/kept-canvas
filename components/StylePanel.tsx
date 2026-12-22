@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { endStyle, styleSelection } from "@/lib/actions";
 import { FILL } from "@/lib/style";
 import {
@@ -10,6 +10,7 @@ import {
   type ShapeElement,
 } from "@/lib/types";
 import { Colors, Live } from "./Swatch";
+import { useOnScreen } from "./useOnScreen";
 
 const hasLine = (el: CanvasElement): el is ShapeElement | ArrowElement | DrawElement =>
   el.type === "shape" || el.type === "arrow" || el.type === "draw";
@@ -19,26 +20,25 @@ const canFade = (el: CanvasElement) => el.type !== "video" && !(el.type === "ima
 
 export const canStyle = (el: CanvasElement) => isColored(el) || canFade(el);
 
-/** Including the space to the bar. */
-export const panelHeight = (els: CanvasElement[]) =>
-  20 + 34 * [isColored, hasLine, hasFill, canFade].filter((has) => els.some(has)).length;
-
 const MAX_LINE = 40;
 const percent = (value: number) => Math.round(value * 100);
 
 /** Colour, line and transparency of the selected items. */
-export function StylePanel({ els, className }: { els: CanvasElement[]; className: string }) {
+export function StylePanel({ els }: { els: CanvasElement[] }) {
   const colored = els.find(isColored);
   const lined = els.find(hasLine);
   const filled = els.find(hasFill);
   const faded = els.find(canFade);
+  const ref = useRef<HTMLDivElement>(null);
+  useOnScreen(ref);
   useEffect(() => endStyle, []);
 
   return (
     <div
+      ref={ref}
       role="group"
       aria-label="Style"
-      className={`absolute left-1/2 flex w-max -translate-x-1/2 animate-fade flex-col gap-0.5 rounded-[13px] bg-surface p-1.5 shadow-float ${className}`}
+      className="absolute top-8 left-full ml-3 flex w-[232px] animate-fade flex-col gap-0.5 rounded-[14px] bg-surface p-2 shadow-float"
     >
       {colored && (
         <Colors

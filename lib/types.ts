@@ -106,6 +106,10 @@ export type LinkElement = ElementBase & {
   preview?: LinkPreview;
   /** The picture of the preview. */
   assetId?: string;
+  caption?: string;
+  /** The parts of the card the user turned off. Without a picture, the text always shows. */
+  hidePicture?: true;
+  hideInfo?: true;
 };
 
 export type CanvasElement =
@@ -210,6 +214,6 @@ export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame") return el.title;
-  if (el.type === "link") return [el.title || el.preview?.title, el.url].filter(Boolean).join(" ");
+  if (el.type === "link") return [el.title || el.preview?.title, el.caption, el.url].filter(Boolean).join(" ");
   return el.type === "audio" ? el.name : "";
 }

@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
-import { addNote, drag, drop, expect, fixture, frame, importFile, pixel, readStore, saved, test } from "./helpers";
+import { addNote, drag, drop, expect, fixture, frame, importFile, pixel, readStore, saved, test, tool } from "./helpers";
 
-const tool = (page: Page, name: string) => page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name }).click();
 const items = async (page: Page) => {
   await saved(page);
   return readStore(page, "elements");
@@ -38,7 +37,8 @@ test("shapes: draw, switch kind, resize, colour, undo", async ({ page }) => {
   await tool(page, "Shape");
   await page.getByRole("radio", { name: "Circle" }).click();
   await drag(page, [300, 200], [500, 320]);
-  await expect(page.getByRole("button", { name: "Select", exact: true })).toHaveAttribute("aria-pressed", "true");
+  // Back to selecting, with the actions for the new shape.
+  await expect(page.getByRole("toolbar", { name: "Selected items" })).toBeVisible();
   expect(await only(page)).toMatchObject({ type: "shape", kind: "ellipse", x: 300, y: 200, width: 200, height: 120 });
 
   // The corner of the box is not part of a circle.
@@ -223,7 +223,7 @@ test("links: checked, opened, changed, and made from pasted addresses", async ({
   expect(await tab.evaluate(() => window.opener)).toBeNull();
   await tab.close();
 
-  await page.getByRole("button", { name: "Edit link" }).click();
+  await page.getByRole("button", { name: "Rename" }).click();
   await page.getByLabel("Title").fill("Renamed");
   await page.getByRole("button", { name: "Save" }).click();
   expect(await only(page)).toMatchObject({ title: "Renamed" });

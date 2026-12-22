@@ -69,8 +69,20 @@ export const saved = async (page: Page) => {
   await expect(page.getByTestId("save-status")).toHaveText("Saved");
 };
 
+export async function showTools(page: Page) {
+  const back = page.getByRole("button", { name: "Back to the tools" });
+  // It can be gone in between, when another canvas opens.
+  if (await back.isVisible()) await back.click({ timeout: 2000 }).catch(() => {});
+}
+
+/** The tools make room for the actions while something is selected. */
+export async function tool(page: Page, name: string) {
+  await showTools(page);
+  await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name }).click();
+}
+
 export async function addNote(page: Page, x: number, y: number, text: string) {
-  await page.getByRole("button", { name: "Add note" }).click();
+  await tool(page, "Add note");
   await page.mouse.click(x, y);
   await page.keyboard.type(text);
   await page.keyboard.press("Escape");

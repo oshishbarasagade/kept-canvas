@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { BackupError, parseElement } from "@/lib/backup";
+import { parseHex, toHex, toHsv } from "@/lib/color";
 import { followChanges } from "@/lib/connect";
 import { fromPoints, simplify, toPoints } from "@/lib/draw";
 import { withContents } from "@/lib/frames";
@@ -218,4 +219,12 @@ describe("items from backups", () => {
     { type: "arrow", start: { x: 0 }, end: { x: 1, y: 1 } },
     { type: "audio", assetId: "lost", name: "" },
   ])("rejects %j", (raw) => expect(() => parse(raw)).toThrow(BackupError));
+});
+
+it("colours survive the way to hue and back", () => {
+  for (const hex of ["#000000", "#ffffff", "#808080", "#4d57e0", "#ff8800", "#00ff7f", "#c0106a"]) {
+    expect(toHex(toHsv(hex))).toBe(hex);
+  }
+  expect(parseHex(" F80 ")).toBe("#ff8800");
+  expect(parseHex("#12345")).toBeNull();
 });

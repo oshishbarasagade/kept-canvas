@@ -1,4 +1,3 @@
-import { X } from "lucide-react";
 import { toScreen } from "@/lib/geometry";
 import { linkPicture } from "@/lib/paint";
 import { useStore } from "@/lib/store";
@@ -16,11 +15,12 @@ export function LinkPlayer() {
   return (
     <div
       data-ui
-      className="absolute top-0 left-0 rounded-t-[12px] bg-black"
+      className="absolute top-0 left-0 overflow-hidden bg-black"
       style={{
         transform: `translate(${at.x}px, ${at.y}px)`,
         width: box.width * viewport.zoom,
         height: box.height * viewport.zoom,
+        borderRadius: box.cornerRadius.map((r) => `${r * viewport.zoom}px`).join(" "),
       }}
     >
       <iframe
@@ -31,16 +31,8 @@ export function LinkPlayer() {
         sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
         // The players refuse to work when they can't see which site they are on.
         referrerPolicy="strict-origin-when-cross-origin"
-        className={`size-full rounded-t-[12px] border-0 ${moving ? "pointer-events-none" : ""}`}
+        className={`size-full border-0 ${moving ? "pointer-events-none" : ""}`}
       />
-      <button
-        type="button"
-        aria-label="Stop video"
-        onClick={() => useStore.setState({ playerId: null })}
-        className="absolute top-0 -right-9 grid size-7 place-items-center rounded-full bg-raised text-ink shadow-float hover:bg-hover"
-      >
-        <X size={14} strokeWidth={2} />
-      </button>
     </div>
   );
 }

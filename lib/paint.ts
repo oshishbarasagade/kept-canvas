@@ -1,9 +1,9 @@
 import type Konva from "konva";
 import { FRAME_TITLE } from "./hit";
-import { LINE_HEIGHT, LINK, linkLayout, NOTE, TODO, todoRows, todoTextWidth } from "./measure";
+import { LINE_HEIGHT, LINK, linkLayout, linkTitle, NOTE, TODO, todoRows, todoTextWidth } from "./measure";
 import { cardOf, FILL, fillOf, frameOf, type Look, lineColor, paperOf, RADIUS } from "./style";
 import type { AudioElement, CanvasElement, LinkElement, Point, TodoElement } from "./types";
-import { hostOf, playerOf } from "./url";
+import { playerOf } from "./url";
 
 export type Shape =
   | ({ kind: "Rect" } & Konva.RectConfig)
@@ -41,17 +41,17 @@ export function todoHit(el: TodoElement, p: Point): number {
 }
 
 const BADGE = 27;
+const LINK_RADIUS = 12;
 
 /** What a click at `p` on a link does. Everything else on it just selects it. */
 export function linkHit(el: LinkElement, p: Point): "open" | "play" | null {
-  if (!el.preview) return p.x >= el.x + el.width - 48 ? "open" : null;
-  const { picture, address, titleTop, titleHeight } = linkLayout(el);
+  const { picture, info, address, titleTop, titleHeight } = linkLayout(el);
   const y = p.y - el.y;
   if (y < picture) {
     const near = Math.hypot(p.x - el.x - el.width / 2, y - picture / 2) <= BADGE + 6;
     return near && playerOf(el.url) ? "play" : null;
   }
-  return y >= address - 4 && y <= titleTop + titleHeight ? "open" : null;
+  return info && y >= address - 4 && y <= titleTop + titleHeight ? "open" : null;
 }
 
 /** The part of a picture that fills a box without distorting it. */
@@ -64,25 +64,26 @@ export function cover(image: { width: number; height: number }, box: { width: nu
 
 /** Where the picture of a link goes, or null. It is drawn between `paint` and `paintOver`. */
 export function linkPicture(el: CanvasElement) {
-  if (el.type !== "link" || !el.preview || !el.assetId) return null;
+  if (el.type !== "link") return null;
+  const { picture: height, info, captionHeight } = linkLayout(el);
+  if (!height) return null;
+  const below = info || captionHeight ? 0 : LINK_RADIUS;
   return {
     x: el.x,
     y: el.y,
     width: el.width,
-    height: linkLayout(el).picture,
-    cornerRadius: [12, 12, 0, 0],
+    height,
+    cornerRadius: [LINK_RADIUS, LINK_RADIUS, below, below],
     opacity: el.opacity ?? 1,
   };
 }
 
-/** Where the icon of a website goes. */
-export const iconPlace = (el: LinkElement) => ({
-  x: el.x + LINK.padding,
-  y: el.y + linkLayout(el).address,
-  width: 16,
-  height: 16,
-  opacity: el.opacity ?? 1,
-});
+/** Where the icon of a website goes, or null. */
+export function iconPlace(el: LinkElement) {
+  const { info, address } = linkLayout(el);
+  if (!info) return null;
+  return { x: el.x + LINK.padding, y: el.y + address, width: 16, height: 16, opacity: el.opacity ?? 1 };
+}
 
 /** The sign on top of the picture that a video can be played. */
 export function paintOver(el: CanvasElement): Shape[] {
@@ -100,9 +101,6 @@ const PLAY_ICON = "M-5 -7 L7 0 L-5 7 Z";
 const PAUSE_ICON = "M-5.5 -6.5 H-2 V6.5 H-5.5 Z M2 -6.5 H5.5 V6.5 H2 Z";
 const GLOBE_ICON =
   "M0 -8 A8 8 0 1 0 0 8 A8 8 0 1 0 0 -8 M-8 0 H8 M0 -8 C4.5 -4 4.5 4 0 8 M0 -8 C-4.5 -4 -4.5 4 0 8";
-const OPEN_ICON = "M-4.5 4.5 L4.5 -4.5 M-3 -4.5 H4.5 V3";
-
-const shortAddress = (url: string) => url.replace(/^(https?:\/\/|mailto:)(www\.)?/, "").replace(/\/$/, "");
 
 function arrowHead(from: Point, to: Point, size: number): number[] {
   const angle = Math.atan2(to.y - from.y, to.x - from.x);
@@ -282,36 +280,27 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
     }
     case "link": {
       const colors = cardOf(el, look);
-      if (el.preview) {
-        const at = linkLayout(el);
-        const x = el.x + LINK.padding;
-        const block = { ...text, x, width: at.width, lineHeight: LINK.lineHeight, wrap: "word", ellipsis: true };
-        return [
-          card(colors),
-          ...(el.preview.icon ? [] : [{ kind: "Path", x: x + 8, y: el.y + at.address + 8, data: GLOBE_ICON, stroke: colors.muted, strokeWidth: 1.3 } as Shape]),
-          { kind: "Text", ...oneLine, x: x + 26, y: el.y + at.address - 1, width: Math.max(at.width - 26, 10), text: shortAddress(el.url), fill: colors.muted, fontSize: 12.5 },
-          { kind: "Text", ...block, y: el.y + at.titleTop, height: at.titleHeight, text: el.title || el.preview.title || hostOf(el.url), fill: colors.ink, fontSize: LINK.title, fontStyle: "600" },
-          ...(at.textHeight
-            ? [{ kind: "Text", ...block, y: el.y + at.textTop, height: at.textHeight, text: el.preview.description, fill: colors.muted, fontSize: LINK.text } as Shape]
-            : []),
-        ];
+      const at = linkLayout(el);
+      const x = el.x + LINK.padding;
+      const block = { ...text, x, width: at.width, lineHeight: LINK.lineHeight, wrap: "word", ellipsis: true };
+      const shapes: Shape[] = [card(colors)];
+      if (at.info) {
+        if (!el.preview?.icon) {
+          shapes.push({ kind: "Path", x: x + 8, y: el.y + at.address + 8, data: GLOBE_ICON, stroke: colors.muted, strokeWidth: 1.3 });
+        }
+        shapes.push(
+          { kind: "Text", ...oneLine, x: x + 27, y: el.y + at.address - 1, width: Math.max(at.width - 27, 10), text: el.url, fill: colors.muted, fontSize: 12.5 },
+          { kind: "Text", ...block, y: el.y + at.titleTop, height: at.titleHeight, text: linkTitle(el), fill: colors.title, fontSize: LINK.title, fontStyle: "600" },
+        );
       }
-      const middle = el.y + el.height / 2;
-      const host = hostOf(el.url);
-      const width = Math.max(el.width - 62 - 48, 10);
-      const line = { ...oneLine, x: el.x + 62, width };
-      const icon = { stroke: colors.muted, strokeWidth: 1.4, lineCap: "round", lineJoin: "round" } as const;
-      const title: Shape = { kind: "Text", ...line, text: el.title || host, fill: colors.ink, fontSize: 15 };
-      return [
-        card(colors),
-        { kind: "Ellipse", x: el.x + 34, y: middle, radiusX: 17, radiusY: 17, fill: colors.ink, opacity: 0.07 },
-        { kind: "Path", x: el.x + 34, y: middle, data: GLOBE_ICON, ...icon },
-        { ...title, y: el.title ? middle - 20 : middle - 11 },
-        ...(el.title
-          ? [{ kind: "Text", ...line, y: middle + 3, text: host, fill: colors.muted, fontSize: 12.5 } as Shape]
-          : []),
-        { kind: "Path", x: el.x + el.width - 24, y: middle, data: OPEN_ICON, ...icon },
-      ];
+      if (at.textHeight) {
+        shapes.push({ kind: "Text", ...block, y: el.y + at.textTop, height: at.textHeight, text: el.preview!.description, fill: colors.muted, fontSize: LINK.text });
+      }
+      if (at.captionHeight) {
+        if (at.info) shapes.push({ kind: "Rect", x, y: el.y + at.captionTop - 10, width: at.width, height: 1, fill: colors.ink, opacity: 0.1 });
+        shapes.push({ kind: "Text", ...block, y: el.y + at.captionTop, height: at.captionHeight, text: el.caption!, fill: colors.ink, fontSize: LINK.text });
+      }
+      return shapes;
     }
     case "audio": {
       const colors = cardOf(el, look);

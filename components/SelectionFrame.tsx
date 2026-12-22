@@ -6,7 +6,6 @@ import { fit } from "@/lib/measure";
 import { resizeElements, resizeWay } from "@/lib/resize";
 import { getState, recordHistory, updateLive, useStore } from "@/lib/store";
 import type { ArrowElement, CanvasElement, Rect } from "@/lib/types";
-import { SelectionBar } from "./SelectionBar";
 
 const HANDLES: Record<Handle, string> = {
   nw: "top-0 left-0 cursor-nwse-resize",
@@ -24,7 +23,6 @@ export function SelectionFrame() {
   const els = useStore(useShallow((s) => s.selection.flatMap((id) => s.elements[id] ?? [])));
   const viewport = useStore((s) => s.viewport);
   const editing = useStore((s) => s.editingId !== null);
-  const moving = useStore((s) => s.moving);
 
   const target = useStore((s) => (s.targetId ? s.elements[s.targetId] : undefined));
 
@@ -65,7 +63,6 @@ export function SelectionFrame() {
             <ArrowEnd arrow={single} end="end" />
           </>
         )}
-        {!moving && <SelectionBar key={single.id} els={els} frame={frame} />}
       </>
     );
   }
@@ -83,9 +80,6 @@ export function SelectionFrame() {
       >
         {!editing && handles.map((h) => <ResizeHandle key={h} handle={h} els={els} />)}
       </Outline>
-      {!editing && !moving && (
-        <SelectionBar key={els.map((el) => el.id).join()} els={els} frame={frame} />
-      )}
     </>
   );
 }

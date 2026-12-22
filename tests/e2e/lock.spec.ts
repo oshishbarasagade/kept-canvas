@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addNote, drag, expect, frame, readStore, saved, test } from "./helpers";
+import { addNote, drag, expect, frame, readStore, saved, test, tool } from "./helpers";
 
 const items = async (page: Page) => {
   await saved(page);
@@ -7,8 +7,6 @@ const items = async (page: Page) => {
 };
 const press = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "Selected items" }).getByRole("button", { name }).click();
-const tool = (page: Page, name: string) =>
-  page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name }).click();
 
 test("a locked item can't be moved, changed or deleted until it is unlocked", async ({ page }) => {
   await addNote(page, 500, 400, "Stay");

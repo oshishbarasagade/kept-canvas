@@ -224,6 +224,71 @@
 
 @layer components {
   /* Square icon button in the top bar and in floating controls. */
+  .hue {
+    appearance: none;
+    width: 100%;
+    height: 12px;
+    margin: 2px 0;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .hue::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border: 2.5px solid #fff;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 1px 4px rgb(0 0 0 / 0.4);
+  }
+  .hue::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border: 2.5px solid #fff;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  }
+
+  .tile {
+    position: relative;
+    display: flex;
+    width: 64px;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    border-radius: 10px;
+    padding: 3px 0;
+    color: var(--color-muted);
+    font-size: calc(10.5px * var(--text));
+    line-height: 14px;
+    transition: color 120ms;
+  }
+  .tile > span:first-child {
+    display: grid;
+    width: 36px;
+    height: 32px;
+    place-items: center;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--color-tint) 7%, transparent);
+    transition: background-color 120ms, box-shadow 120ms;
+  }
+  .tile:hover,
+  .tile[aria-pressed="true"],
+  .tile[aria-expanded="true"] {
+    color: var(--color-ink);
+  }
+  .tile:hover > span:first-child,
+  .tile[aria-expanded="true"] > span:first-child {
+    background: color-mix(in srgb, var(--color-tint) 14%, transparent);
+  }
+  .tile[aria-pressed="true"] > span:first-child {
+    box-shadow: inset 0 0 0 1.5px var(--color-ink);
+  }
+  .tile.is-danger:hover {
+    color: var(--color-bad);
+  }
+
   .icon-button {
     display: grid;
     place-items: center;

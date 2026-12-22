@@ -98,12 +98,12 @@ function Painted({ el, editing }: { el: CanvasElement; editing: boolean }) {
       : el.type === "todo"
         ? shapes.filter((shape) => shape.kind !== "Text")
         : shapes.slice(0, 1);
-  if (el.type !== "link" || !el.preview) return <Shapes list={shown} />;
+  if (el.type !== "link") return <Shapes list={shown} />;
   return (
     <>
       <Shapes list={shown} />
       {el.assetId && <LinkPicture el={el} assetId={el.assetId} />}
-      {el.preview.icon && <LinkIcon el={el} src={el.preview.icon} />}
+      {el.preview?.icon && <LinkIcon el={el} src={el.preview.icon} />}
       <Shapes list={paintOver(el)} />
     </>
   );
@@ -129,7 +129,8 @@ function LinkIcon({ el, src }: { el: LinkElement; src: string }) {
     next.src = src;
     next.decode().then(() => setImage(next), () => {});
   }, [src]);
-  return image && <KonvaImage image={image} {...iconPlace(el)} />;
+  const place = iconPlace(el);
+  return image && place && <KonvaImage image={image} {...place} />;
 }
 
 function ImageNode({ el }: { el: MediaElement }) {

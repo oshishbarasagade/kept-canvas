@@ -69,9 +69,11 @@ function fitTodo(el: TodoElement): TodoElement {
   return { ...el, height: Math.ceil(last.top + last.height + TODO.padding) };
 }
 
-export const LINK = { width: 340, height: 76, padding: 20, title: 17, text: 13.5, lineHeight: 1.35 };
+export const LINK = { width: 340, height: 92, padding: 20, title: 17, text: 13.5, lineHeight: 1.35 };
 
-/** Where the parts of a link with a preview are, from its top. */
+export const linkTitle = (el: LinkElement) => el.title || el.preview?.title || hostOf(el.url);
+
+/** Where the parts of a link are, from its top. Parts that are not shown have no height. */
 export function linkLayout(el: LinkElement) {
   const { padding, title, text, lineHeight } = LINK;
   const width = Math.max(el.width - padding * 2, 1);
@@ -80,21 +82,26 @@ export function linkLayout(el: LinkElement) {
     // A little more than the lines, or rounding would drop the last one.
     return value ? Math.min(measure(value, size, width, lineHeight, style).height, line * most) + 0.5 : 0;
   };
-  const picture = el.assetId ? Math.round(el.width / Math.min(2.4, Math.max(0.8, el.preview?.ratio ?? 1.9))) : 0;
-  const address = picture + padding - 2;
+  const ratio = Math.min(2.4, Math.max(0.8, el.preview?.ratio ?? 1.9));
+  const picture = el.assetId && !el.hidePicture ? Math.round(el.width / ratio) : 0;
+  const info = !picture || !el.hideInfo;
+  const address = picture + padding;
   const titleTop = address + 27;
-  const titleHeight = lines(el.title || el.preview?.title || hostOf(el.url), title, 2, "600");
+  const titleHeight = info ? lines(linkTitle(el), title, 2, "600") : 0;
   const textTop = titleTop + titleHeight + 8;
-  const textHeight = lines(el.preview?.description ?? "", text, 3);
-  const end = textHeight ? textTop + textHeight : titleTop + titleHeight;
-  return { width, picture, address, titleTop, titleHeight, textTop, textHeight, height: Math.ceil(end + padding) };
+  const textHeight = info ? lines(el.preview?.description ?? "", text, 3) : 0;
+  const infoEnd = !info ? picture : (textHeight ? textTop + textHeight : titleTop + titleHeight) + padding;
+  const captionTop = infoEnd + (info ? 2 : 14);
+  const captionHeight = lines(el.caption ?? "", text, 6);
+  const height = Math.ceil(captionHeight ? captionTop + captionHeight + (info ? padding : 14) : infoEnd);
+  return { width, picture, info, address, titleTop, titleHeight, textTop, textHeight, captionTop, captionHeight, height };
 }
 
 export function fit<T extends CanvasElement>(el: T): T {
   if (el.type === "note") return fitNote(el) as T;
   if (el.type === "text") return fitText(el) as T;
   if (el.type === "todo") return fitTodo(el) as T;
-  if (el.type === "link" && el.preview) return { ...el, height: linkLayout(el).height };
+  if (el.type === "link") return { ...el, height: linkLayout(el).height };
   return el;
 }
 

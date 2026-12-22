@@ -12,6 +12,8 @@ export function Dialog({ label, className, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal();
+    // Browsers focus the first field. Another one can ask for it.
+    ref.current!.querySelector<HTMLElement>("[data-focus]")?.focus();
   }, []);
   return (
     <dialog

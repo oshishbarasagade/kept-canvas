@@ -14,8 +14,9 @@ import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Toasts } from "./Toasts";
-import { Toolbar } from "./Toolbar";
+import { Sidebar } from "./Toolbar";
 import { TopBar } from "./TopBar";
+import { loadMissingPreviews } from "@/lib/preview";
 import { TrashButton, TrashDialog } from "./TrashDialog";
 import { useShortcuts } from "./useShortcuts";
 import { ZoomControl } from "./ZoomControl";
@@ -140,6 +141,8 @@ function Workspace() {
   const linking = useStore((s) => s.linking !== null);
   const importing = useStore((s) => s.importing);
   useEffect(startFolderSync, []);
+  const canvasId = useStore((s) => s.canvasId);
+  useEffect(() => void loadMissingPreviews(canvasId), [canvasId]);
   const title = useStore((s) => s.canvases.find((c) => c.id === s.canvasId)?.name);
   useEffect(() => {
     document.title = `${title} – Kept`;
@@ -149,7 +152,7 @@ function Workspace() {
     <main className="animate-fade">
       <Canvas />
       <TopBar />
-      <Toolbar />
+      <Sidebar />
       <ZoomControl />
       <TrashButton />
       <Toasts />

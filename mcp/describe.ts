@@ -63,7 +63,7 @@ export function describe(ws: Workspace, el: CanvasElement): string {
   }
   if (el.type === "link") {
     const title = el.title || el.preview?.title;
-    const about = el.preview?.description;
+    const about = [el.caption, el.preview?.description].filter(Boolean).join("\n    ");
     return `${head}: ${title ? `${title} – ` : ""}${el.url}${about ? `\n    ${about}` : ""}`;
   }
   if (el.type === "frame") return `${head}${color}: ${el.title || "(untitled)"}`;

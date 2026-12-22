@@ -262,7 +262,11 @@ export function parseElement(
     if (!url) throw bad;
     const preview = parsePreview(raw.preview);
     const picture = preview && isId(raw.assetId) && kindOf(raw.assetId) === "image" && { assetId: raw.assetId };
-    return { ...base, type: "link", url, title: raw.title.slice(0, 200), ...color, ...(preview && { preview }), ...picture };
+    return { ...base, type: "link", url, title: raw.title.slice(0, 200), ...color, ...(preview && { preview }), ...picture,
+      ...(typeof raw.caption === "string" && raw.caption && { caption: raw.caption.slice(0, 500) }),
+      ...(raw.hidePicture === true && { hidePicture: true as const }),
+      ...(raw.hideInfo === true && { hideInfo: true as const }),
+    };
   }
   throw bad;
 }

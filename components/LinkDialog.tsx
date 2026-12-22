@@ -14,6 +14,7 @@ export function LinkDialog() {
   const link = existing?.type === "link" ? existing : null;
   const [url, setUrl] = useState(link?.url ?? "");
   const [title, setTitle] = useState(link?.title ?? "");
+  const [caption, setCaption] = useState(link?.caption ?? "");
   const [invalid, setInvalid] = useState(false);
   const close = () => useStore.setState({ linking: null });
   const heading = link ? "Edit link" : "Add link";
@@ -22,7 +23,7 @@ export function LinkDialog() {
     const address = parseUrl(url);
     if (!address) return setInvalid(true);
     close();
-    if (link) changeLink(link.id, address, title.trim());
+    if (link) changeLink(link.id, address, title.trim(), caption.trim());
     else addLink(address, title.trim(), linking.at);
   }
 
@@ -61,12 +62,26 @@ export function LinkDialog() {
         <label className="mt-3 block">
           <span className="mb-1.5 block text-muted">Title (optional)</span>
           <input
+            data-focus={linking.field === "title" || undefined}
             value={title}
+            placeholder={link?.preview?.title}
             maxLength={200}
             onChange={(event) => setTitle(event.target.value)}
             className={`${FIELD} ring-tint/[0.09] focus:ring-tint/30`}
           />
         </label>
+        {link && (
+          <label className="mt-3 block">
+            <span className="mb-1.5 block text-muted">Caption (optional)</span>
+            <input
+              data-focus={linking.field === "caption" || undefined}
+              value={caption}
+              maxLength={500}
+              onChange={(event) => setCaption(event.target.value)}
+              className={`${FIELD} ring-tint/[0.09] focus:ring-tint/30`}
+            />
+          </label>
+        )}
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"

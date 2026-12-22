@@ -20,10 +20,13 @@ import {
   Type,
 } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { LINE_WIDTHS, type LineTool, setTool, type Tool, type ToolOptions, useStore } from "@/lib/store";
 import { COLORED, type ColoredType } from "@/lib/types";
 import { pickMedia, takeScreenshot } from "./pickMedia";
+import { SelectionPanel } from "./SelectionPanel";
 import { Colors } from "./Swatch";
+import { useOnScreen } from "./useOnScreen";
 
 type ToolItem = { tool: Tool; label: string; key: string; icon: LucideIcon; run: () => void };
 
@@ -93,7 +96,18 @@ const hasColors = (tool: Tool): tool is ColoredType => COLORED.includes(tool as 
 const SPACE = { compact: 36, comfortable: 42 };
 const SURROUNDINGS = 150;
 
-export function Toolbar() {
+/** The tools, or what can be done with the selected items. */
+export function Sidebar() {
+  const els = useStore(useShallow((s) => s.selection.flatMap((id) => s.elements[id] ?? [])));
+  const wanted = useStore((s) => s.tool === "select" && s.editingId === null) && els.length > 0;
+  const moving = useStore((s) => s.moving);
+  const [panel, setPanel] = useState(wanted);
+  // Stays as it is during a drag, also while a box selects one item after the other.
+  if (!moving && panel !== wanted) setPanel(wanted);
+  return panel && els.length ? <SelectionPanel key={els.map((el) => el.id).join()} els={els} /> : <Toolbar />;
+}
+
+function Toolbar() {
   const active = useStore((s) => s.tool);
   const density = useStore((s) => s.settings.density);
   const height = useStore((s) => s.screen.height);
@@ -158,8 +172,10 @@ function ToolButton({ item, active }: { item: ToolItem; active: boolean }) {
 /** Variants and colours of the active tool, right beside its button. */
 function Options({ tool }: { tool: ColoredType }) {
   const erasing = useStore((s) => tool === "draw" && s.options.draw === "eraser");
+  const ref = useRef<HTMLDivElement>(null);
+  useOnScreen(ref);
   return (
-    <div className="absolute top-1/2 left-full ml-3 flex -translate-y-1/2 animate-fade flex-col rounded-[13px] bg-surface p-1 shadow-float">
+    <div ref={ref} className="absolute top-1/2 left-full ml-3 flex -translate-y-1/2 animate-fade flex-col rounded-[13px] bg-surface p-1 shadow-float">
       {hasVariants(tool) && (
         <div className="flex gap-1">
           <Variants tool={tool} />

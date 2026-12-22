@@ -83,7 +83,7 @@ type State = {
   /** The link being added or changed. */
   /** Where the menu of a right click is open. */
   menu: Point | null;
-  linking: { id?: string; at: Point } | null;
+  linking: { id?: string; at: Point; field?: "title" | "caption" } | null;
   tool: Tool;
   options: ToolOptions;
   /** Colour for new items, per tool. */
@@ -203,6 +203,20 @@ export function recordHistory(before: Changes, trash = false) {
   }
   if (!Object.keys(entry.after).length) return;
   set((s) => ({ past: [...s.past, entry].slice(-HISTORY_LIMIT), future: [] }));
+}
+
+/**
+ * Changes an item without an undo step of its own, for things that arrive later, such as previews.
+ * Earlier steps get the change too, so that undo doesn't take it away again.
+ */
+export function amend(id: string, change: (el: CanvasElement) => CanvasElement) {
+  const el = getState().elements[id];
+  if (!el) return;
+  updateLive({ [id]: change(el) });
+  const patch = (changes: Changes) => (changes[id] ? { ...changes, [id]: change(changes[id]) } : changes);
+  const steps = (list: HistoryEntry[]) =>
+    list.map((step) => ({ ...step, before: patch(step.before), after: patch(step.after) }));
+  set((s) => ({ past: steps(s.past), future: steps(s.future) }));
 }
 
 /** Applies a finished change as one undo step. `stored` skips saving for data already written. */

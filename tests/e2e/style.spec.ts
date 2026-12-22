@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { addNote, drag, expect, fixture, frame, newCanvas, openCanvas, pixel, readStore, saved, test } from "./helpers";
+import { addNote, drag, expect, fixture, frame, newCanvas, openCanvas, pixel, readStore, saved, test, tool } from "./helpers";
 
 const items = async (page: Page) => {
   await saved(page);
@@ -9,8 +9,6 @@ const items = async (page: Page) => {
 const only = async (page: Page) => (await items(page))[0];
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Selected items" });
 const press = (page: Page, name: string) => bar(page).getByRole("button", { name }).click();
-const tool = (page: Page, name: string) =>
-  page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name }).click();
 
 const SITE = {
   title: "A page about canvases",
@@ -34,7 +32,9 @@ test("line, fill, opacity and an own colour, each undone in one step", async ({ 
   await drag(page, [400, 300], [700, 500]);
   expect(await only(page)).toMatchObject({ stroke: 8 });
   await press(page, "Colour");
-  await page.getByLabel("Custom colour").fill("#ff0000");
+  await press(page, "Custom colour");
+  await page.getByLabel("Colour code").fill("#ff0000");
+  await page.keyboard.press("Enter");
   expect(await only(page)).toMatchObject({ color: "#ff0000" });
   expect((await pixel(page, 400, 400))[0]).toBeGreaterThan(230);
 
@@ -82,11 +82,20 @@ test("a pasted link becomes a card with picture, title and text", async ({ page 
   await press(page, "Colour");
   await press(page, "Sage");
   expect(await only(page)).toMatchObject({ color: "sage" });
-  await press(page, "Hide preview");
-  expect(await only(page)).toMatchObject({ height: 76 });
-  expect(await only(page)).not.toHaveProperty("assetId");
-  await press(page, "Show preview");
-  await expect.poll(async () => (await only(page)).assetId).toBeTruthy();
+
+  // Picture and text can be turned off, but never both.
+  await press(page, "Preview");
+  expect((await only(page)).height).toBeLessThan(170);
+  await press(page, "Link info");
+  const bare = await only(page);
+  expect(bare).toMatchObject({ hideInfo: true });
+  expect(bare).not.toHaveProperty("hidePicture");
+  await press(page, "Caption");
+  await page.keyboard.type("Read this first");
+  await page.keyboard.press("Enter");
+  expect(await only(page)).toMatchObject({ caption: "Read this first" });
+  expect((await only(page)).height).toBeGreaterThan(bare.height);
+  await press(page, "Link info");
 
   // Stored here, so it survives without the website.
   await page.context().route("**/api/preview", (route) => route.abort());
@@ -111,13 +120,13 @@ test("a video link plays in its card, only after a click", async ({ page }) => {
   await page.mouse.click(box.x + box.width / 2, box.y + picture / 2);
   await expect(page.frameLocator("iframe").getByText("Player")).toBeVisible();
   expect(requests[0]).toContain("/embed/dQw4w9WgXcQ");
-  await page.getByRole("button", { name: "Stop video" }).click();
+  await press(page, "Stop video");
   await expect(page.locator("iframe")).toHaveCount(0);
 });
 
 test("links stay plain when previews are off or not to be had", async ({ page }) => {
   await paste(page, "https://example.com/a", 400, 300);
-  await press(page, "Show preview");
+  await press(page, "Preview");
   await expect(page.getByText("doesn’t offer a preview")).toBeVisible();
   expect(await only(page)).not.toHaveProperty("preview");
 
@@ -133,6 +142,48 @@ test("links stay plain when previews are off or not to be had", async ({ page })
   await expect.poll(async () => (await items(page)).length).toBe(2);
   await page.waitForTimeout(500);
   expect(asked).toBe(0);
+});
+
+test("links without a preview get one when the canvas is opened, and undo leaves it alone", async ({ page }) => {
+  await paste(page, "https://example.com/old");
+  expect(await only(page)).not.toHaveProperty("preview");
+  await answer(page, SITE);
+  await page.reload();
+  await expect(page.getByTestId("canvas")).toBeVisible();
+  await expect.poll(async () => (await only(page)).preview?.title).toBe(SITE.title);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+});
+
+test("the colour picker works with pointer and keys", async ({ page }) => {
+  await addNote(page, 700, 400, "Paint me");
+  const before = await only(page);
+  await press(page, "Colour");
+  await press(page, "Custom colour");
+  const shade = (await page.getByRole("slider", { name: "Shade" }).boundingBox())!;
+  await drag(page, [shade.x + 20, shade.y + 20], [shade.x + shade.width + 30, shade.y - 20]);
+  await page.getByRole("slider", { name: "Hue" }).fill("240");
+  expect(await only(page)).toMatchObject({ color: "#0000ff" });
+  await page.keyboard.press("ArrowLeft");
+  const after = await only(page);
+  expect(after).toMatchObject({ x: before.x, y: before.y, color: "#0004ff" });
+  await page.getByLabel("Colour code").fill("nope");
+  await page.getByLabel("Colour code").press("Enter");
+  await expect(page.getByLabel("Colour code")).toHaveValue(after.color);
+});
+
+test("colour panels stay inside a low window", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 460 });
+  const inside = () => expect(page.getByLabel("Colour code")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("f");
+  await page.getByRole("radio", { name: "Custom colour" }).click();
+  await inside();
+  await page.keyboard.press("r");
+  await page.mouse.click(600, 250);
+  await press(page, "Colour");
+  await press(page, "Custom colour");
+  await inside();
+  // Below the colours, a shape has three sliders. The last one must be reachable too.
+  await expect(page.getByRole("slider", { name: "Opacity" })).toBeInViewport({ ratio: 1 });
 });
 
 test("deleted items wait in the trash", async ({ page }) => {

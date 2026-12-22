@@ -60,6 +60,8 @@ export type Look = {
   muted: string;
   card: string;
   cardLine: string;
+  /** Titles of links. */
+  accent: string;
   area: string;
   areaLine: string;
 };
@@ -69,6 +71,7 @@ const ON_DARK = {
   muted: "#a3a29f",
   card: "#2d2e35",
   cardLine: "rgba(255,255,255,0.09)",
+  accent: "#ff7d5e",
   area: "rgba(255,255,255,0.028)",
   areaLine: "rgba(255,255,255,0.16)",
 };
@@ -77,6 +80,7 @@ const ON_LIGHT = {
   muted: "#6b6a6e",
   card: "#ffffff",
   cardLine: "rgba(0,0,0,0.1)",
+  accent: "#cf4526",
   area: "rgba(0,0,0,0.025)",
   areaLine: "rgba(0,0,0,0.18)",
 };
@@ -111,9 +115,9 @@ export const lineColor = (color: Color | undefined, look: Look) =>
 
 /** Links and audio. They look like the app until they get a colour. */
 export function cardOf(el: { color?: Color }, look: Look) {
-  if (!el.color || el.color === "paper") return { fill: look.card, ink: look.ink, muted: look.muted, line: look.cardLine };
+  if (!el.color || el.color === "paper") return { fill: look.card, ink: look.ink, muted: look.muted, line: look.cardLine, title: look.accent };
   const { fill, ink } = paperOf(el, look);
-  return { fill, ink, muted: `${ink}b3`, line: look.cardLine };
+  return { fill, ink, muted: `${ink}b3`, line: look.cardLine, title: ink };
 }
 
 const alpha = (value: number) =>

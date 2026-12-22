@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addNote, expect, frame, pixel, readStore, saved, test } from "./helpers";
+import { addNote, expect, frame, pixel, readStore, saved, test, showTools } from "./helpers";
 
 async function openPanel(page: Page) {
   await page.getByRole("button", { name: "Settings" }).click();
@@ -15,6 +15,7 @@ const settings = async (page: Page) =>
 
 test("every setting works at once and is restored", async ({ page }) => {
   await addNote(page, 400, 300, "Some words to measure with every font");
+  await showTools(page);
   const toolBefore = (await page.getByRole("button", { name: "Add note" }).boundingBox())!.width;
   await openPanel(page);
 

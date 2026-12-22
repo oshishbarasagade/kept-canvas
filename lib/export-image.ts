@@ -73,13 +73,14 @@ async function linkImages(el: LinkElement, load: LoadAsset) {
   const images: (Konva.ImageConfig & { image: ImageBitmap })[] = [];
   const box = linkPicture(el);
   const icon = el.preview?.icon;
+  const place = iconPlace(el);
   try {
     const asset = box && el.assetId ? await load(el.assetId) : undefined;
     if (box && asset) {
       const image = await createImageBitmap(asset.blob);
       images.push({ ...box, image, crop: cover(image, box) });
     }
-    if (icon) images.push({ ...iconPlace(el), image: await createImageBitmap(await (await fetch(icon)).blob()) });
+    if (icon && place) images.push({ ...place, image: await createImageBitmap(await (await fetch(icon)).blob()) });
   } catch {
     // The card is complete enough without them.
   }
@@ -146,7 +147,7 @@ export async function renderCanvas(
           for (const { kind, ...config } of shapes) layer.add(new Konva[kind](config as never) as Konva.Shape);
         };
         draw(paint(el, look));
-        if (el.type === "link" && el.preview) {
+        if (el.type === "link") {
           for (const image of await linkImages(el, load)) {
             bitmaps.push(image.image);
             layer.add(new Konva.Image(image));

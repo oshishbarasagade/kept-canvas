@@ -63,9 +63,9 @@ Audio: MP3, WAV, M4A, OGG, FLAC.
 
 ## Use it with Claude
 
-The MCP server in `mcp/` lets Claude read your canvases. It works with the files of a connected
-folder on your computer, also while Kept is closed, and never changes anything. What Claude reads
-is sent to Claude, like everything else in a chat.
+The MCP server in `mcp/` lets Claude read your canvases and add to them. It works with the files
+of a connected folder on your computer. What Claude reads is sent to Claude, like everything else in
+a chat.
 
 1. In Kept, open **Settings → Folder & Workspace → Connect a folder** (Chrome or Edge).
 2. Build the server: `npm install`, then `npm run build:mcp`.
@@ -82,8 +82,17 @@ is sent to Claude, like everything else in a chat.
 | `list_todos` | Collect open or finished tasks |
 | `view_canvas` | Look at a canvas or a frame as a picture |
 | `view_image`, `view_video` | Look at an image, or at still pictures from a video |
+| `add_items` | Add notes, to-do lists, headings, links and files, also in a new frame |
+| `edit_todo`, `edit_note` | Tick or add tasks, extend or replace a note |
 
-Then ask, for example, “What is still open on my canvases?” or “Look at the video beach.mp4 in Kept.”
+Then ask, for example, “What is still open on my canvases?”, “Look at the video beach.mp4 in Kept.” or
+“Put a packing list on my canvas.”
+
+Reading also works while Kept is closed. Changes are made by the app itself: Claude leaves a request
+in the `inbox` of the folder, and Kept carries it out, at once or when it is next opened. It shows a
+message each time, and undo works. Claude can’t delete anything, and an item you changed in the
+meantime stays as you left it.
+
 Pictures are drawn by the installed Chrome or Edge in the background. Claude can’t hear sound.
 
 ## Your data
@@ -112,6 +121,7 @@ Pictures are drawn by the installed Chrome or Edge in the background. Claude can
 | `lib/db.ts` | Database with `elements`, `assets`, `canvases`, `settings` (Dexie) |
 | `lib/backup.ts` | Export, validation and import (JSZip) |
 | `lib/folder.ts`, `lib/folder-sync.ts` | Connected folder (File System Access API) |
+| `lib/inbox.ts`, `lib/requests.ts` | Carries out what Claude asks for |
 | `lib/tab-lock.ts` | Lets one tab edit at a time |
 | `components/Canvas.tsx` | Mouse, touch, wheel, drop and paste |
 | `lib/paint.ts` | What each item looks like, for the screen and for image export |

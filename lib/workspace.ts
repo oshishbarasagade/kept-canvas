@@ -8,6 +8,7 @@ import {
   purgeUnusedAssets,
   saveMedia,
 } from "./db";
+import { followChanges } from "./connect";
 import { AUDIO } from "./media";
 import { fit } from "./measure";
 import { centerOf, fitRect, layoutAround, toWorld } from "./geometry";
@@ -35,7 +36,9 @@ import {
   type CanvasElement,
   type CanvasInfo,
   DEFAULT_CANVAS_NAME,
+  type Asset,
   type AudioElement,
+  type Changes,
   hasAsset,
   type MediaElement,
   textOf,
@@ -310,6 +313,44 @@ export async function addFiles(files: File[], at: Point = screenCenter()) {
 
   void requestPersistence();
   void warnIfNearlyFull();
+}
+
+/**
+ * Changes items on any canvas, open or not, as one undo step. `make` gets the current items.
+ * Resolves to false if the result could not be stored yet.
+ */
+export async function changeCanvas(
+  canvasId: string,
+  assets: Asset[],
+  make: (current: Record<string, CanvasElement>) => CanvasElement[],
+): Promise<boolean> {
+  if (!(await saver.flush())) return false;
+  const isOpen = () => getState().canvasId === canvasId;
+  const direct = (els: CanvasElement[]): Changes => Object.fromEntries(els.map((el) => [el.id, el]));
+
+  if (isOpen() && !assets.length) {
+    commit(direct(make(getState().elements)), { immediate: true });
+    return saver.flush();
+  }
+  return saver.track(async () => {
+    const before = isOpen()
+      ? getState().elements
+      : Object.fromEntries((await loadElements(db, canvasId)).map((el) => [el.id, el]));
+    const changes = followChanges(before, direct(make(before)));
+    const items = Object.values(changes).flatMap((el) => el ?? []);
+    // Media and the items showing it are stored together, or not at all.
+    await db.transaction("rw", db.assets, db.elements, async () => {
+      await db.assets.bulkPut(assets);
+      await db.elements.bulkPut(items);
+    });
+    if (isOpen()) commit(changes, { stored: true });
+    else {
+      const old: Changes = Object.fromEntries(items.map((el) => [el.id, before[el.id] ?? null]));
+      const past = histories.get(canvasId)?.past ?? [];
+      histories.set(canvasId, { past: [...past, { before: old, after: changes }], future: [] });
+    }
+    return true;
+  });
 }
 
 export async function exportBackup() {

@@ -137,7 +137,7 @@ function FolderPanel() {
     <>
       <Block
         title="Connected folder"
-        text="Keeps an up-to-date copy of your workspace as real files on this computer."
+        text="Keeps an up-to-date copy of your workspace as real files on this computer. Claude can read it and add to it if you set that up."
       >
         {folder ? (
           <Connected folder={folder} />

@@ -41,7 +41,7 @@ await writeFile(
       name: "kept",
       display_name: "Kept",
       version,
-      description: "Lets Claude read your Kept canvases: notes, to-dos, images and videos. It never changes anything.",
+      description: "Lets Claude read your Kept canvases and add to them: notes, to-dos, images and videos.",
       author: { name: "Kept", url: "https://github.com/oshishbarasagade/kept-canvas" },
       homepage: "https://kept-canvas.vercel.app",
       icon: "icon.png",

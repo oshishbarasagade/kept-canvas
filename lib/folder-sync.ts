@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { chooseHome, FolderConflict, readManifest, writeFolder } from "./folder";
+import { processInbox } from "./inbox";
 import { endEdit, type FolderState, getState, toast, useStore } from "./store";
 import { saver } from "./workspace";
 
@@ -116,6 +117,32 @@ export async function disconnectFolder() {
   useStore.setState({ folder: null });
 }
 
+/** How often the folder is checked for requests, where the browser does not report changes. */
+const CHECK = 2000;
+let checking = false;
+
+async function checkInbox() {
+  if (checking || running || getState().folder?.status !== "synced") return;
+  checking = true;
+  try {
+    const row = await db.folder.get("folder");
+    if (row) await processInbox(row.handle, syncNow);
+  } catch (error) {
+    console.warn("The folder couldn’t be checked for requests", error);
+  } finally {
+    checking = false;
+  }
+}
+
+/** Timers of a tab in the background are slowed down a lot. Reports of the browser are not. */
+async function watch(): Promise<() => void> {
+  const row = await db.folder.get("folder");
+  if (!row || !window.FileSystemObserver) return () => {};
+  const observer = new window.FileSystemObserver(() => void checkInbox());
+  await observer.observe(row.handle, { recursive: true }).catch(() => {});
+  return () => observer.disconnect();
+}
+
 /** Picks up the folder at startup and updates it after every save. Returns a stop function. */
 export function startFolderSync() {
   let stopped = false;
@@ -130,7 +157,19 @@ export function startFolderSync() {
       });
     }
   });
+  const interval = setInterval(() => void checkInbox(), CHECK);
+  let watching: Promise<() => void> | null = null;
+  const stopWatching = () => {
+    void watching?.then((stop) => stop());
+    watching = null;
+  };
   const unsubscribe = useStore.subscribe((s, before) => {
+    if (s.folder?.status !== before.folder?.status) {
+      if (s.folder?.status === "synced") {
+        watching ??= watch();
+        void checkInbox();
+      } else if (s.folder?.status !== "syncing") stopWatching();
+    }
     if (!s.folder || s.saveStatus !== "saved" || before.saveStatus !== "saving") return;
     if (s.folder.status === "paused" || s.folder.status === "conflict") return;
     clearTimeout(timer);
@@ -139,6 +178,8 @@ export function startFolderSync() {
   return () => {
     stopped = true;
     unsubscribe();
+    stopWatching();
+    clearInterval(interval);
     clearTimeout(timer);
   };
 }

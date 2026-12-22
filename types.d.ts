@@ -8,7 +8,13 @@ interface FileSystemDirectoryHandle {
   values(): AsyncIterableIterator<FileSystemHandle>;
 }
 
+interface FileSystemObserver {
+  observe(handle: FileSystemHandle, options?: { recursive?: boolean }): Promise<void>;
+  disconnect(): void;
+}
+
 interface Window {
+  FileSystemObserver?: new (callback: () => void) => FileSystemObserver;
   showDirectoryPicker?(options?: {
     id?: string;
     mode?: "read" | "readwrite";

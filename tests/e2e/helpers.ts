@@ -15,6 +15,8 @@ export const test = base.extend<{ page: Page }>({
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    // No test may depend on other websites. The ones about previews answer this themselves.
+    await page.context().route("**/api/preview", (route) => route.fulfill({ json: {} }));
     await page.goto("/");
     await expect(page.getByTestId("canvas")).toBeVisible();
     await use(page);
@@ -45,7 +47,7 @@ export async function drop(page: Page, names: string[], x = 640, y = 400) {
 }
 
 /** Reads a store straight from IndexedDB, independent of the app's own code. */
-export const readStore = (page: Page, store: "elements" | "assets" | "canvases" | "settings") =>
+export const readStore = (page: Page, store: "elements" | "assets" | "canvases" | "settings" | "trash") =>
   page.evaluate(
     (name) =>
       new Promise<any[]>((resolve, reject) => {

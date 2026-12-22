@@ -6,9 +6,9 @@ import { withContents } from "@/lib/frames";
 import { hitTest } from "@/lib/hit";
 import { moveElement, resizeElements } from "@/lib/resize";
 import { commit, deleteSelection, getState, initialState, recordHistory, select, undo, updateLive, useStore } from "@/lib/store";
-import type { ArrowElement, CanvasElement, FrameElement } from "@/lib/types";
+import type { ArrowElement, CanvasElement, FrameElement, LinkElement } from "@/lib/types";
 import { editTodo } from "@/lib/todo";
-import { hostOf, parseUrl } from "@/lib/url";
+import { hostOf, parseUrl, playerOf } from "@/lib/url";
 import { note } from "./helpers";
 
 const base = { canvasId: "c1", z: 1 };
@@ -150,6 +150,19 @@ describe("addresses", () => {
   );
 });
 
+it("knows which links are videos", () => {
+  const id = "dQw4w9WgXcQ";
+  const player = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+  for (const path of [`www.youtube.com/watch?v=${id}`, `youtu.be/${id}`, `m.youtube.com/shorts/${id}`]) {
+    expect(playerOf(`https://${path}`)).toBe(player);
+  }
+  expect(playerOf(`https://youtu.be/${id}?t=1m5s`)).toBe(`${player}&start=65`);
+  expect(playerOf("https://vimeo.com/76979871")).toContain("player.vimeo.com/video/76979871");
+  for (const url of ["https://youtube.com.evil.example/watch?v=" + id, "https://www.youtube.com/@name", "mailto:a@b.de"]) {
+    expect(playerOf(url)).toBeNull();
+  }
+});
+
 describe("items from backups", () => {
   const box = { id: "x", canvasId: "c1", x: 0, y: 0, width: 10, height: 10, z: 0 };
   const parse = (raw: object) => parseElement({ ...box, ...raw }, (id) => (id === "song" ? "audio" : undefined));
@@ -158,6 +171,29 @@ describe("items from backups", () => {
     expect(parse({ type: "frame", title: "A", color: "rose", locked: true })).toMatchObject({ color: "rose", locked: true });
     expect(parse({ type: "text", text: "A", fontSize: 24, color: "sage" })).toMatchObject({ color: "sage" });
     expect(parse({ type: "frame", title: "A", color: "pink", locked: "yes" })).not.toHaveProperty("locked");
+  });
+
+  it("keeps own colours, lines and transparency, within limits", () => {
+    const shape = { type: "shape", kind: "rect" };
+    expect(parse({ ...shape, color: "#ff8800", stroke: 6, fill: 0, opacity: 0.4 })).toMatchObject({
+      color: "#ff8800", stroke: 6, fill: 0, opacity: 0.4,
+    });
+    const bad = parse({ ...shape, color: "#ff88001a", stroke: -1, fill: 2, opacity: "1" });
+    for (const key of ["color", "stroke", "fill", "opacity"]) expect(bad).not.toHaveProperty(key);
+  });
+
+  it("keeps previews of links, but only harmless ones", () => {
+    const link = { type: "link", url: "https://a.b/", title: "", assetId: "pic" };
+    const read = (raw: object) =>
+      parseElement({ ...box, ...link, ...raw }, (id) => (id === "pic" ? "image" : undefined));
+    const preview = { title: "A", description: "B", icon: "data:image/png;base64,AAAA", ratio: 1.5 };
+    expect(read({ preview })).toMatchObject({ preview, assetId: "pic" });
+    expect(read({})).not.toHaveProperty("assetId");
+    expect(read({ preview, assetId: "lost" })).not.toHaveProperty("assetId");
+    expect(read({ preview: { ...preview, icon: "https://a.b/track.png", ratio: 0 } })).toMatchObject({
+      preview: { title: "A", description: "B" },
+    });
+    expect((read({ preview: { ...preview, icon: "https://a.b/i.png" } }) as LinkElement).preview).not.toHaveProperty("icon");
   });
 
   it("accepts every new type", () => {

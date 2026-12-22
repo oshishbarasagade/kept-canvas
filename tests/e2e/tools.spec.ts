@@ -217,7 +217,7 @@ test("links: checked, opened, changed, and made from pasted addresses", async ({
   expect(await only(page)).toMatchObject({ type: "link", url: "https://example.com/a", title: "Example" });
 
   const opened = context.waitForEvent("page");
-  await page.mouse.click(716, 300);
+  await page.mouse.click(746, 300);
   const tab = await opened;
   expect(tab.url()).toBe("https://example.com/a");
   expect(await tab.evaluate(() => window.opener)).toBeNull();

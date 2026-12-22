@@ -1,4 +1,4 @@
-import { type CanvasElement, hasAsset, textOf } from "../lib/types";
+import { type CanvasElement, isFile, textOf } from "../lib/types";
 import { frameOf, nameOf, shortId, type Workspace } from "./workspace";
 
 /** Turns items into text that is easy to read for a language model. */
@@ -51,7 +51,7 @@ export function describe(ws: Workspace, el: CanvasElement): string {
     const items = el.items.map((item) => `    [${item.done ? "x" : " "}] ${item.text}`).join("\n");
     return `${head}${color}, ${done} of ${el.items.length} done:\n${items}`;
   }
-  if (hasAsset(el)) {
+  if (isFile(el)) {
     const media = ws.media.get(el.assetId)!;
     const facts = [
       ...(el.type === "audio" ? (el.duration ? [formatTime(el.duration)] : []) : [`${media.width}×${media.height}`]),
@@ -61,7 +61,11 @@ export function describe(ws: Workspace, el: CanvasElement): string {
     const title = el.type === "audio" && el.name !== media.name.replace(/\.[^.]+$/, "") ? `“${el.name}”, ` : "";
     return `${head}: ${title}${media.name} (${facts.join(", ")})\n    file: ${media.file}`;
   }
-  if (el.type === "link") return `${head}: ${el.title ? `${el.title} – ` : ""}${el.url}`;
+  if (el.type === "link") {
+    const title = el.title || el.preview?.title;
+    const about = el.preview?.description;
+    return `${head}: ${title ? `${title} – ` : ""}${el.url}${about ? `\n    ${about}` : ""}`;
+  }
   if (el.type === "frame") return `${head}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "arrow") {
     const word = el.head ? "→" : "—";

@@ -2,10 +2,11 @@ import { parseElement } from "./backup";
 import { db } from "./db";
 import { boundsOf } from "./geometry";
 import { withContents } from "./frames";
-import { fitNote, NOTE } from "./measure";
+import { fit, fitNote, LINK, NOTE } from "./measure";
 import { moveElement } from "./resize";
-import { commit, getState, select, topZ } from "./store";
-import { type CanvasElement, type Changes, isColored, type NoteColor, type Point } from "./types";
+import { loadPreview } from "./preview";
+import { commit, getState, recordHistory, select, toolColor, topZ, updateLive } from "./store";
+import { type CanvasElement, type Changes, type LinkElement, type Point } from "./types";
 import { parseUrl } from "./url";
 
 const byLayer = (a: CanvasElement, b: CanvasElement) => a.z - b.z;
@@ -83,8 +84,19 @@ export function moveToLayer(where: "front" | "back") {
   commit(toChanges(els.map((el, i) => ({ ...el, z: start + i }))));
 }
 
-export function colorSelection(color: NoteColor) {
-  commit(toChanges(unlocked(selectedElements()).filter(isColored).map((el) => ({ ...el, color }))));
+/** The items before a slider or colour field is let go. */
+let styling: Changes | null = null;
+
+/** Changes the look of the selection at once. `endStyle` makes all of it one undo step. */
+export function styleSelection(change: (el: CanvasElement) => CanvasElement) {
+  const els = unlocked(selectedElements());
+  styling ??= toChanges(els);
+  updateLive(toChanges(els.map((el) => fit(change(el)))));
+}
+
+export function endStyle() {
+  if (styling) recordHistory(styling);
+  styling = null;
 }
 
 let lastPaste = { x: NaN, y: NaN, count: 0 };
@@ -114,20 +126,31 @@ export async function pasteElements(json: string, at: Point) {
   });
 }
 
-export const LINK = { width: 280, height: 64 };
-
 export function addLink(url: string, title: string, at: Point) {
   const { width, height } = LINK;
   const id = crypto.randomUUID();
   const { canvasId } = getState();
   const box = { x: at.x - width / 2, y: at.y - height / 2, width, height };
-  commit({ [id]: { id, canvasId, type: "link", ...box, z: topZ() + 1, url, title } }, { immediate: true });
+  commit({ [id]: { id, canvasId, type: "link", ...box, z: topZ() + 1, url, title, ...toolColor("link") } }, { immediate: true });
   select([id]);
+  if (getState().settings.linkPreviews) void loadPreview(id);
 }
 
 export function changeLink(id: string, url: string, title: string) {
   const el = getState().elements[id];
-  if (el?.type === "link") commit({ [id]: { ...el, url, title } });
+  if (el?.type !== "link") return;
+  if (url === el.url) return commit({ [id]: fit({ ...el, title }) });
+  commit({ [id]: { ...withoutPreview(el), url, title } });
+  if (getState().settings.linkPreviews) void loadPreview(id);
+}
+
+function withoutPreview({ preview: _, assetId: __, ...el }: LinkElement): LinkElement {
+  return { ...el, height: LINK.height };
+}
+
+export function hidePreview(id: string) {
+  const el = getState().elements[id];
+  if (el?.type === "link" && !el.locked) commit({ [id]: withoutPreview(el) });
 }
 
 /** Without access to the opened page and without telling it where the visitor came from. */

@@ -8,6 +8,7 @@ import {
   FIRST_CANVAS_ID,
   hasAsset,
   type Settings,
+  type TrashRow,
   START_VIEW,
   type Viewport,
 } from "./types";
@@ -26,6 +27,7 @@ export class WorkspaceDB extends Dexie {
   assets!: Table<Asset, string>;
   canvases!: Table<CanvasInfo, string>;
   settings!: Table<SettingRow, string>;
+  trash!: Table<TrashRow, string>;
   /** The connected folder. Kept apart from the settings, which end up in backups. */
   folder!: Table<FolderRow, "folder">;
 
@@ -55,6 +57,7 @@ export class WorkspaceDB extends Dexie {
         await settings.put({ key: "currentCanvasId", value: FIRST_CANVAS_ID });
         await settings.bulkDelete(["canvasName", "viewport"]);
       });
+    this.version(3).stores({ trash: "id" });
   }
 }
 
@@ -101,14 +104,17 @@ export async function saveMedia(database: WorkspaceDB, asset: Asset, element: Ca
 }
 
 /**
- * Deletes media that no element uses. Deleted media is kept while the app is open
+ * Deletes media that is neither used nor in the trash. Deleted media is kept while the app is open
  * so that undo works, which makes this safe only when there is no undo history.
  */
 export async function purgeUnusedAssets(database: WorkspaceDB): Promise<number> {
-  return database.transaction("rw", database.assets, database.elements, async () => {
+  return database.transaction("rw", database.assets, database.elements, database.trash, async () => {
     const used = new Set<string>();
     await database.elements.each((el) => {
       if (hasAsset(el)) used.add(el.assetId);
+    });
+    await database.trash.each(({ element }) => {
+      if (hasAsset(element)) used.add(element.assetId);
     });
     const ids = await database.assets.toCollection().primaryKeys();
     const unused = ids.filter((id) => !used.has(id));

@@ -11,16 +11,22 @@ type ElementBase = Rect & {
   z: number;
   /** Can't be moved, changed or deleted until it is unlocked. */
   locked?: true;
+  /** From 0 to 1. Left out when nothing shows through. */
+  opacity?: number;
 };
 
 export const NOTE_COLORS = ["paper", "sand", "rose", "sage", "sky", "graphite"] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
+/** One of the colours of the app, or any other one such as "#ff8800". */
+export type Color = NoteColor | `#${string}`;
+export const isColor = (v: unknown): v is Color =>
+  NOTE_COLORS.includes(v as NoteColor) || (typeof v === "string" && /^#[\da-f]{6}$/i.test(v));
 
 export type NoteElement = ElementBase & {
   type: "note";
   text: string;
   /** Left out for the standard paper colour. */
-  color?: NoteColor;
+  color?: Color;
 };
 
 export type TextElement = ElementBase & {
@@ -29,7 +35,7 @@ export type TextElement = ElementBase & {
   fontSize: number;
   /** The box hugs its text until the user sets a width. */
   autoWidth: boolean;
-  color?: NoteColor;
+  color?: Color;
 };
 
 export type MediaElement = ElementBase & {
@@ -45,11 +51,18 @@ export type AudioElement = ElementBase & {
   name: string;
   /** Seconds, or 0 if the file does not say. */
   duration: number;
+  color?: Color;
 };
 
 export const SHAPES = ["rect", "rounded", "ellipse"] as const;
 export type ShapeKind = (typeof SHAPES)[number];
-export type ShapeElement = ElementBase & { type: "shape"; kind: ShapeKind; color?: NoteColor };
+export type ShapeElement = ElementBase & { type: "shape"; kind: ShapeKind;
+  color?: Color;
+  /** Width of the outline. */
+  stroke?: number;
+  /** How solid the inside is, from 0 to 1. */
+  fill?: number;
+};
 
 /** The box is the area between both ends. `startId` and `endId` are the items they stick to. */
 export type ArrowElement = ElementBase & {
@@ -60,7 +73,8 @@ export type ArrowElement = ElementBase & {
   endId?: string;
   /** A plain line has no head. */
   head: boolean;
-  color?: NoteColor;
+  stroke?: number;
+  color?: Color;
 };
 
 export type DrawElement = ElementBase & {
@@ -68,14 +82,31 @@ export type DrawElement = ElementBase & {
   /** x and y in turn, as fractions of the box, so that resizing never changes them. */
   points: number[];
   stroke: number;
-  color?: NoteColor;
+  color?: Color;
 };
 
-export type FrameElement = ElementBase & { type: "frame"; title: string; color?: NoteColor };
+export type FrameElement = ElementBase & { type: "frame"; title: string; color?: Color; fill?: number };
 export type TodoItem = { text: string; done: boolean };
-export type TodoElement = ElementBase & { type: "todo"; items: TodoItem[]; color?: NoteColor };
+export type TodoElement = ElementBase & { type: "todo"; items: TodoItem[]; color?: Color };
 
-export type LinkElement = ElementBase & { type: "link"; url: string; title: string };
+/** What a website says about itself. */
+export type LinkPreview = {
+  title: string;
+  description: string;
+  /** Small PNG as a data address. */
+  icon?: string;
+  /** Width of the picture divided by its height. */
+  ratio?: number;
+};
+export type LinkElement = ElementBase & {
+  type: "link";
+  url: string;
+  title: string;
+  color?: Color;
+  preview?: LinkPreview;
+  /** The picture of the preview. */
+  assetId?: string;
+};
 
 export type CanvasElement =
   | NoteElement
@@ -138,12 +169,15 @@ export const DEFAULT_APPEARANCE: Appearance = {
 export type Settings = Appearance & {
   workspaceName: string;
   wheelMode: WheelMode;
+  /** Whether new links ask their website for a title and a picture. */
+  linkPreviews: boolean;
   currentCanvasId: string;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   workspaceName: "My Workspace",
   wheelMode: "pan",
+  linkPreviews: true,
   ...DEFAULT_APPEARANCE,
   currentCanvasId: "",
 };
@@ -154,11 +188,19 @@ export type Changes = Record<string, CanvasElement | null>;
 export const isMedia = (el: CanvasElement): el is MediaElement =>
   el.type === "image" || el.type === "video";
 
-/** Items that show a stored file. */
-export const hasAsset = (el: CanvasElement): el is MediaElement | AudioElement =>
-  isMedia(el) || el.type === "audio";
+/** Items that are a file the user added. */
+export const isFile = (el: CanvasElement): el is MediaElement | AudioElement => isMedia(el) || el.type === "audio";
 
-export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame"] as const;
+/** Items that need a stored file, which includes the pictures of links. */
+export const hasAsset = (
+  el: CanvasElement,
+): el is MediaElement | AudioElement | (LinkElement & { assetId: string }) =>
+  isFile(el) || (el.type === "link" && !!el.assetId);
+
+/** An item deleted by the user, which can still be brought back. */
+export type TrashRow = { id: string; deletedAt: number; element: CanvasElement };
+
+export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio"] as const;
 export type ColoredType = (typeof COLORED)[number];
 export type ColoredElement = Extract<CanvasElement, { type: ColoredType }>;
 export const isColored = (el: CanvasElement): el is ColoredElement => COLORED.includes(el.type as ColoredType);
@@ -168,6 +210,6 @@ export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame") return el.title;
-  if (el.type === "link") return el.title ? `${el.title} ${el.url}` : el.url;
+  if (el.type === "link") return [el.title || el.preview?.title, el.url].filter(Boolean).join(" ");
   return el.type === "audio" ? el.name : "";
 }

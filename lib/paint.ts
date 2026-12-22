@@ -1,9 +1,9 @@
 import type Konva from "konva";
 import { FRAME_TITLE } from "./hit";
-import { LINE_HEIGHT, NOTE, TODO, todoRows, todoTextWidth } from "./measure";
-import { frameOf, type Look, lineColor, paperOf, RADIUS } from "./style";
+import { LINE_HEIGHT, LINK, linkLayout, NOTE, TODO, todoRows, todoTextWidth } from "./measure";
+import { cardOf, FILL, fillOf, frameOf, type Look, lineColor, paperOf, RADIUS } from "./style";
 import type { AudioElement, CanvasElement, LinkElement, Point, TodoElement } from "./types";
-import { hostOf } from "./url";
+import { hostOf, playerOf } from "./url";
 
 export type Shape =
   | ({ kind: "Rect" } & Konva.RectConfig)
@@ -40,14 +40,69 @@ export function todoHit(el: TodoElement, p: Point): number {
   return todoRows(el).findIndex((row, i) => y >= row.top && y < row.top + row.height && el.items[i]!.text);
 }
 
-/** Whether `p` is on the arrow that opens a link. */
-export const linkHit = (el: LinkElement, p: Point) => p.x >= el.x + el.width - 48;
+const BADGE = 27;
+
+/** What a click at `p` on a link does. Everything else on it just selects it. */
+export function linkHit(el: LinkElement, p: Point): "open" | "play" | null {
+  if (!el.preview) return p.x >= el.x + el.width - 48 ? "open" : null;
+  const { picture, address, titleTop, titleHeight } = linkLayout(el);
+  const y = p.y - el.y;
+  if (y < picture) {
+    const near = Math.hypot(p.x - el.x - el.width / 2, y - picture / 2) <= BADGE + 6;
+    return near && playerOf(el.url) ? "play" : null;
+  }
+  return y >= address - 4 && y <= titleTop + titleHeight ? "open" : null;
+}
+
+/** The part of a picture that fills a box without distorting it. */
+export function cover(image: { width: number; height: number }, box: { width: number; height: number }) {
+  const scale = Math.min(image.width / box.width, image.height / box.height);
+  const width = box.width * scale;
+  const height = box.height * scale;
+  return { x: (image.width - width) / 2, y: (image.height - height) / 2, width, height };
+}
+
+/** Where the picture of a link goes, or null. It is drawn between `paint` and `paintOver`. */
+export function linkPicture(el: CanvasElement) {
+  if (el.type !== "link" || !el.preview || !el.assetId) return null;
+  return {
+    x: el.x,
+    y: el.y,
+    width: el.width,
+    height: linkLayout(el).picture,
+    cornerRadius: [12, 12, 0, 0],
+    opacity: el.opacity ?? 1,
+  };
+}
+
+/** Where the icon of a website goes. */
+export const iconPlace = (el: LinkElement) => ({
+  x: el.x + LINK.padding,
+  y: el.y + linkLayout(el).address,
+  width: 16,
+  height: 16,
+  opacity: el.opacity ?? 1,
+});
+
+/** The sign on top of the picture that a video can be played. */
+export function paintOver(el: CanvasElement): Shape[] {
+  const picture = linkPicture(el);
+  if (!picture || el.type !== "link" || !playerOf(el.url)) return [];
+  const at = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
+  const { opacity } = picture;
+  return [
+    { kind: "Ellipse", ...at, radiusX: BADGE, radiusY: BADGE, fill: "rgba(20,20,24,0.72)", opacity },
+    { kind: "Path", ...at, data: PLAY_ICON, fill: "#ffffff", scaleX: 1.35, scaleY: 1.35, opacity },
+  ];
+}
 
 const PLAY_ICON = "M-5 -7 L7 0 L-5 7 Z";
 const PAUSE_ICON = "M-5.5 -6.5 H-2 V6.5 H-5.5 Z M2 -6.5 H5.5 V6.5 H2 Z";
 const GLOBE_ICON =
   "M0 -8 A8 8 0 1 0 0 8 A8 8 0 1 0 0 -8 M-8 0 H8 M0 -8 C4.5 -4 4.5 4 0 8 M0 -8 C-4.5 -4 -4.5 4 0 8";
 const OPEN_ICON = "M-4.5 4.5 L4.5 -4.5 M-3 -4.5 H4.5 V3";
+
+const shortAddress = (url: string) => url.replace(/^(https?:\/\/|mailto:)(www\.)?/, "").replace(/\/$/, "");
 
 function arrowHead(from: Point, to: Point, size: number): number[] {
   const angle = Math.atan2(to.y - from.y, to.x - from.x);
@@ -60,17 +115,23 @@ function arrowHead(from: Point, to: Point, size: number): number[] {
 
 /** The shapes an item consists of. The screen and the image export both draw these. */
 export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
+  const shapes = shapesOf(el, look, audio);
+  const { opacity = 1 } = el;
+  return opacity === 1 ? shapes : shapes.map((shape) => ({ ...shape, opacity: (shape.opacity ?? 1) * opacity }));
+}
+
+function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
   const box = { x: el.x, y: el.y, width: el.width, height: el.height };
   const text = { fontFamily: look.font, lineHeight: LINE_HEIGHT };
   const oneLine = { ...text, wrap: "none", ellipsis: true };
-  const card: Shape = {
+  const card = (colors: { fill: string; line: string }): Shape => ({
     kind: "Rect",
     ...box,
     cornerRadius: 12,
-    fill: look.card,
-    stroke: look.cardLine,
+    fill: colors.fill,
+    stroke: colors.line,
     strokeWidth: 1,
-  };
+  });
 
   switch (el.type) {
     case "note": {
@@ -159,7 +220,7 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
       ];
     case "shape": {
       const line = lineColor(el.color, look);
-      const style = { stroke: line, strokeWidth: 2, fill: `${line}1a` };
+      const style = { stroke: line, strokeWidth: el.stroke ?? 2, fill: fillOf(el.color, el.fill ?? FILL.shape, look) };
       if (el.kind === "ellipse") {
         const rx = el.width / 2;
         const ry = el.height / 2;
@@ -169,15 +230,16 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
       return [{ kind: "Rect", ...box, cornerRadius: round, ...style }];
     }
     case "arrow": {
+      const width = el.stroke ?? 2;
       const style = {
         stroke: lineColor(el.color, look),
-        strokeWidth: 2,
+        strokeWidth: width,
         lineCap: "round",
         lineJoin: "round",
       } as const;
       const line: Shape = { kind: "Line", points: [el.start.x, el.start.y, el.end.x, el.end.y], ...style };
       if (!el.head) return [line];
-      const size = Math.min(13, Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) / 2);
+      const size = Math.min(9 + width * 2, Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) / 2);
       return [line, { kind: "Line", points: arrowHead(el.start, el.end, size), ...style }];
     }
     case "draw":
@@ -219,33 +281,49 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
       ];
     }
     case "link": {
+      const colors = cardOf(el, look);
+      if (el.preview) {
+        const at = linkLayout(el);
+        const x = el.x + LINK.padding;
+        const block = { ...text, x, width: at.width, lineHeight: LINK.lineHeight, wrap: "word", ellipsis: true };
+        return [
+          card(colors),
+          ...(el.preview.icon ? [] : [{ kind: "Path", x: x + 8, y: el.y + at.address + 8, data: GLOBE_ICON, stroke: colors.muted, strokeWidth: 1.3 } as Shape]),
+          { kind: "Text", ...oneLine, x: x + 26, y: el.y + at.address - 1, width: Math.max(at.width - 26, 10), text: shortAddress(el.url), fill: colors.muted, fontSize: 12.5 },
+          { kind: "Text", ...block, y: el.y + at.titleTop, height: at.titleHeight, text: el.title || el.preview.title || hostOf(el.url), fill: colors.ink, fontSize: LINK.title, fontStyle: "600" },
+          ...(at.textHeight
+            ? [{ kind: "Text", ...block, y: el.y + at.textTop, height: at.textHeight, text: el.preview.description, fill: colors.muted, fontSize: LINK.text } as Shape]
+            : []),
+        ];
+      }
       const middle = el.y + el.height / 2;
       const host = hostOf(el.url);
       const width = Math.max(el.width - 62 - 48, 10);
       const line = { ...oneLine, x: el.x + 62, width };
-      const icon = { stroke: look.muted, strokeWidth: 1.4, lineCap: "round", lineJoin: "round" } as const;
-      const title: Shape = { kind: "Text", ...line, text: el.title || host, fill: look.ink, fontSize: 14 };
+      const icon = { stroke: colors.muted, strokeWidth: 1.4, lineCap: "round", lineJoin: "round" } as const;
+      const title: Shape = { kind: "Text", ...line, text: el.title || host, fill: colors.ink, fontSize: 15 };
       return [
-        card,
-        { kind: "Ellipse", x: el.x + 34, y: middle, radiusX: 17, radiusY: 17, fill: look.ink, opacity: 0.07 },
+        card(colors),
+        { kind: "Ellipse", x: el.x + 34, y: middle, radiusX: 17, radiusY: 17, fill: colors.ink, opacity: 0.07 },
         { kind: "Path", x: el.x + 34, y: middle, data: GLOBE_ICON, ...icon },
-        { ...title, y: el.title ? el.y + 13 : middle - 10 },
+        { ...title, y: el.title ? middle - 20 : middle - 11 },
         ...(el.title
-          ? [{ kind: "Text", ...line, y: el.y + 34, text: host, fill: look.muted, fontSize: 12 } as Shape]
+          ? [{ kind: "Text", ...line, y: middle + 3, text: host, fill: colors.muted, fontSize: 12.5 } as Shape]
           : []),
         { kind: "Path", x: el.x + el.width - 24, y: middle, data: OPEN_ICON, ...icon },
       ];
     }
     case "audio": {
+      const colors = cardOf(el, look);
       const { playing = false, time = 0, duration = el.duration } = audio ?? {};
       const bar = track(el);
       const done = duration ? Math.min(1, time / duration) : 0;
-      const at = { x: el.x + bar.x, y: el.y + bar.y - 1.5, height: 3, cornerRadius: 1.5, fill: look.ink };
+      const at = { x: el.x + bar.x, y: el.y + bar.y - 1.5, height: 3, cornerRadius: 1.5, fill: colors.ink };
       return [
-        card,
-        { kind: "Ellipse", x: el.x + PLAY.x, y: el.y + PLAY.y, radiusX: PLAY.radius, radiusY: PLAY.radius, fill: look.ink },
-        { kind: "Path", x: el.x + PLAY.x, y: el.y + PLAY.y, data: playing ? PAUSE_ICON : PLAY_ICON, fill: look.card },
-        { kind: "Text", ...oneLine, x: el.x + 68, y: el.y + 16, width: Math.max(el.width - 68 - 96, 10), text: el.name, fill: look.ink, fontSize: 13 },
+        card(colors),
+        { kind: "Ellipse", x: el.x + PLAY.x, y: el.y + PLAY.y, radiusX: PLAY.radius, radiusY: PLAY.radius, fill: colors.ink },
+        { kind: "Path", x: el.x + PLAY.x, y: el.y + PLAY.y, data: playing ? PAUSE_ICON : PLAY_ICON, fill: colors.fill },
+        { kind: "Text", ...oneLine, x: el.x + 68, y: el.y + 16, width: Math.max(el.width - 68 - 96, 10), text: el.name, fill: colors.ink, fontSize: 13 },
         {
           kind: "Text",
           ...text,
@@ -254,7 +332,7 @@ export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[
           width: 90,
           align: "right",
           text: time ? `${formatTime(time)} / ${formatTime(duration)}` : duration ? formatTime(duration) : "",
-          fill: look.muted,
+          fill: colors.muted,
           fontSize: 11.5,
         },
         { kind: "Rect", ...at, width: bar.width, opacity: 0.16 },

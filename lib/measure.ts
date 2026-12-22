@@ -1,7 +1,8 @@
 import Konva from "konva";
 import { connectMeasure, getState, useStore } from "./store";
 import { type Look, lookOf } from "./style";
-import type { CanvasElement, NoteElement, Size, TextElement, TodoElement } from "./types";
+import { hostOf } from "./url";
+import type { CanvasElement, LinkElement, NoteElement, Size, TextElement, TodoElement } from "./types";
 
 export const LINE_HEIGHT = 1.45;
 export const NOTE = { padding: 18, width: 240, height: 160 };
@@ -17,13 +18,14 @@ export function currentLook(): Look {
   return lookOf(settings, shownFont);
 }
 
-function measure(text: string, fontSize: number, width?: number, lineHeight = LINE_HEIGHT): Size {
+function measure(text: string, fontSize: number, width?: number, lineHeight = LINE_HEIGHT, fontStyle = "normal"): Size {
   ruler ??= new Konva.Text();
   ruler.setAttrs({
     lineHeight,
     text: text || " ",
     fontFamily: currentLook().font,
     fontSize,
+    fontStyle,
     width: width ?? "auto",
     wrap: width ? "word" : "none",
   } as Konva.TextConfig);
@@ -67,10 +69,32 @@ function fitTodo(el: TodoElement): TodoElement {
   return { ...el, height: Math.ceil(last.top + last.height + TODO.padding) };
 }
 
+export const LINK = { width: 340, height: 76, padding: 20, title: 17, text: 13.5, lineHeight: 1.35 };
+
+/** Where the parts of a link with a preview are, from its top. */
+export function linkLayout(el: LinkElement) {
+  const { padding, title, text, lineHeight } = LINK;
+  const width = Math.max(el.width - padding * 2, 1);
+  const lines = (value: string, size: number, most: number, style?: string) => {
+    const line = size * lineHeight;
+    // A little more than the lines, or rounding would drop the last one.
+    return value ? Math.min(measure(value, size, width, lineHeight, style).height, line * most) + 0.5 : 0;
+  };
+  const picture = el.assetId ? Math.round(el.width / Math.min(2.4, Math.max(0.8, el.preview?.ratio ?? 1.9))) : 0;
+  const address = picture + padding - 2;
+  const titleTop = address + 27;
+  const titleHeight = lines(el.title || el.preview?.title || hostOf(el.url), title, 2, "600");
+  const textTop = titleTop + titleHeight + 8;
+  const textHeight = lines(el.preview?.description ?? "", text, 3);
+  const end = textHeight ? textTop + textHeight : titleTop + titleHeight;
+  return { width, picture, address, titleTop, titleHeight, textTop, textHeight, height: Math.ceil(end + padding) };
+}
+
 export function fit<T extends CanvasElement>(el: T): T {
   if (el.type === "note") return fitNote(el) as T;
   if (el.type === "text") return fitText(el) as T;
   if (el.type === "todo") return fitTodo(el) as T;
+  if (el.type === "link" && el.preview) return { ...el, height: linkLayout(el).height };
   return el;
 }
 

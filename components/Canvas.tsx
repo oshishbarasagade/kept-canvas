@@ -8,6 +8,7 @@ import { beginCreation, type Creation, isDrawingTool } from "@/lib/create";
 import { withContents } from "@/lib/frames";
 import { boundsOf, contains, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
 import { hitTest } from "@/lib/hit";
+import { isTextField } from "@/lib/platform";
 import { fit, fitText, NOTE, TEXT, TODO } from "@/lib/measure";
 import { audioHit, linkHit, todoHit } from "@/lib/paint";
 import { moveElement } from "@/lib/resize";
@@ -29,6 +30,7 @@ import type { CanvasElement, Point, Rect, Viewport } from "@/lib/types";
 import { addFiles } from "@/lib/workspace";
 import { ElementNodes } from "./ElementNodes";
 import { LiveMediaLayer, VideoControls } from "./LiveMedia";
+import { LinkPlayer } from "./LinkPlayer";
 import { SelectionFrame } from "./SelectionFrame";
 import { TextEditor } from "./TextEditor";
 
@@ -57,7 +59,11 @@ const hitAt = (p: Point, touch: boolean) => {
 
 /** The buttons drawn on audio and link cards, and the boxes of to-do lists. */
 function cardAction(el: CanvasElement, p: Point): (() => void) | null {
-  if (el.type === "link") return linkHit(el, p) ? () => void openLink(el.url) : null;
+  if (el.type === "link") {
+    const part = linkHit(el, p);
+    if (part === "play") return () => useStore.setState({ playerId: el.id });
+    return part && (() => void openLink(el.url));
+  }
   if (el.type === "todo") {
     if (el.locked) return null;
     const index = todoHit(el, p);
@@ -215,7 +221,7 @@ export function Canvas() {
       void addFiles(files, { x: event.clientX, y: event.clientY });
     };
     const isTyping = (event: Event) =>
-      (event.target as HTMLElement).closest?.("input, textarea") != null;
+      isTextField(event.target);
     const onCopy = (event: ClipboardEvent) => {
       if (isTyping(event)) return forgetCopied();
       if (!dialogOpen()) onCopyEvent(event);
@@ -521,6 +527,7 @@ export function Canvas() {
       <CanvasStage />
       {isEmpty && tool === "select" && <EmptyHint />}
       <VideoControls />
+      <LinkPlayer />
       <TextEditor />
       <SelectionFrame />
       <Guides />
@@ -607,7 +614,7 @@ function EmptyHint() {
           <span className="pointer-coarse:hidden">Drop images or videos anywhere</span>
           <span className="hidden pointer-coarse:inline">Add a note, image or video</span>
         </p>
-        <p className="mt-1.5 text-mark/45">Everything stays on this device.</p>
+        <p className="mt-1.5 text-mark/45">Everything is stored on this device.</p>
       </div>
     </div>
   );

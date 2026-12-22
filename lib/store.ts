@@ -17,7 +17,7 @@ import {
   type Changes,
   type ColoredType,
   DEFAULT_SETTINGS,
-  type NoteColor,
+  type Color,
   type Point,
   type Settings,
   type Size,
@@ -34,6 +34,10 @@ export type Tool = (typeof TOOLS)[number];
 
 /** The variant each tool was last used with. */
 export type ToolOptions = { shape: ShapeKind; arrow: "arrow" | "line"; draw: "pencil" | "eraser" };
+/** Tools that draw lines, and the widths they offer. */
+export type LineTool = "shape" | "arrow" | "draw";
+export const LINE_WIDTHS = [2, 4, 8] as const;
+
 export type Toast = {
   id: number;
   message: string;
@@ -42,7 +46,8 @@ export type Toast = {
   untilChange?: boolean;
 };
 
-export type HistoryEntry = { before: Changes; after: Changes };
+/** With `trash`, items that this step removes, in either direction, go to the trash. */
+export type HistoryEntry = { before: Changes; after: Changes; trash?: boolean };
 const HISTORY_LIMIT = 100;
 
 export type FolderState = {
@@ -82,8 +87,12 @@ type State = {
   tool: Tool;
   options: ToolOptions;
   /** Colour for new items, per tool. */
-  colors: Partial<Record<ColoredType, NoteColor>>;
-  dialog: "search" | "shortcuts" | "settings" | null;
+  colors: Partial<Record<ColoredType, Color>>;
+  /** Line width for new items, per tool. */
+  widths: Partial<Record<LineTool, number>>;
+  /** The link whose video is playing. */
+  playerId: string | null;
+  dialog: "search" | "shortcuts" | "settings" | "trash" | null;
   importing: ImportSource | null;
   folder: FolderState | null;
   /** True while items are dragged or resized, or a selection box is drawn. */
@@ -118,6 +127,8 @@ export const initialState: State = {
   tool: "select",
   options: { shape: "rect", arrow: "arrow", draw: "pencil" },
   colors: {},
+  widths: {},
+  playerId: null,
   dialog: null,
   importing: null,
   folder: null,
@@ -139,6 +150,8 @@ const set = useStore.setState;
 /** Connected at startup. Keeps the store free of database code. */
 type Persist = {
   elements: (changes: Changes, immediate: boolean) => void;
+  /** Called right before items are removed that should be recoverable. */
+  trash?: (elements: CanvasElement[]) => void;
   settings: (patch: Partial<Settings>) => void;
   view: (viewport: Viewport) => void;
 };
@@ -179,9 +192,9 @@ export function updateLive(direct: Changes) {
 }
 
 /** Records an undo step that leads from `before` to the current state. */
-export function recordHistory(before: Changes) {
+export function recordHistory(before: Changes, trash = false) {
   const { elements } = getState();
-  const entry: HistoryEntry = { before: {}, after: {} };
+  const entry: HistoryEntry = { before: {}, after: {}, ...(trash && { trash }) };
   for (const id in before) {
     const now = elements[id] ?? null;
     if (sameElement(before[id], now)) continue;
@@ -193,18 +206,26 @@ export function recordHistory(before: Changes) {
 }
 
 /** Applies a finished change as one undo step. `stored` skips saving for data already written. */
-export function commit(direct: Changes, { stored = false, immediate = false } = {}) {
+export function commit(direct: Changes, { stored = false, immediate = false, trash = false } = {}) {
   const { elements } = getState();
   const changes = followChanges(elements, direct);
   const before: Changes = {};
   for (const id in changes) before[id] = elements[id] ?? null;
+  if (trash) toTrash(changes);
   applyToStore(changes);
   if (!stored) persist.elements(changes, immediate);
-  recordHistory(before);
+  recordHistory(before, trash);
 }
 
-function updateNow(direct: Changes) {
+function toTrash(changes: Changes) {
+  const { elements } = getState();
+  const removed = Object.keys(changes).flatMap((id) => (changes[id] ? [] : (elements[id] ?? [])));
+  if (removed.length) persist.trash?.(removed);
+}
+
+function updateNow(direct: Changes, trash = false) {
   const changes = followChanges(getState().elements, direct);
+  if (trash) toTrash(changes);
   applyToStore(changes);
   persist.elements(changes, true);
 }
@@ -213,7 +234,7 @@ export function undo() {
   endEdit();
   const entry = getState().past.at(-1);
   if (!entry) return;
-  updateNow(entry.before);
+  updateNow(entry.before, entry.trash);
   set((s) => ({ past: s.past.slice(0, -1), future: [...s.future, entry] }));
 }
 
@@ -221,7 +242,7 @@ export function redo() {
   endEdit();
   const entry = getState().future.at(-1);
   if (!entry) return;
-  updateNow(entry.after);
+  updateNow(entry.after, entry.trash);
   set((s) => ({ past: [...s.past, entry], future: s.future.slice(0, -1) }));
 }
 
@@ -234,10 +255,13 @@ export function setDialog(dialog: State["dialog"]) {
 }
 
 /** The colour chosen for a tool, in the form items store it. */
-export function toolColor(type: ColoredType): { color?: NoteColor } {
+export function toolColor(type: ColoredType): { color?: Color } {
   const color = getState().colors[type];
   return color && color !== "paper" ? { color } : {};
 }
+
+/** The line width chosen for a tool. */
+export const toolWidth = (tool: LineTool) => getState().widths[tool] ?? LINE_WIDTHS[0];
 
 export const setTool = (tool: Tool) => set({ tool });
 
@@ -249,7 +273,7 @@ export function deleteSelection() {
   if (!selection.length) return;
   const free = selection.filter((id) => !elements[id]?.locked);
   if (free.length < selection.length) toast("Locked items stay. Unlock them to delete them.");
-  if (free.length) commit(Object.fromEntries(free.map((id) => [id, null])), { immediate: true });
+  if (free.length) commit(Object.fromEntries(free.map((id) => [id, null])), { immediate: true, trash: true });
 }
 
 /** Set by the module that measures text, which itself needs the store. */

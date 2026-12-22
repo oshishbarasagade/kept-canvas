@@ -1,8 +1,10 @@
-// Serves the finished build from ./out. Any static file host works just as well.
+// Serves the finished build from ./out, and the previews for links. Without the previews, any
+// static file host works just as well.
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { POST as preview } from "../api/preview.mjs";
 
 const root = resolve("out");
 const port = Number(process.env.PORT ?? 3000);
@@ -18,8 +20,18 @@ const types = {
   ".woff2": "font/woff2",
 };
 
+async function answerPreview(req, res) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) if ((size += chunk.length) <= 10_000) chunks.push(chunk);
+  const { method, headers } = req;
+  const answer = await preview(new Request("http://localhost/api/preview", { method, headers, body: Buffer.concat(chunks) }));
+  res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
+}
+
 createServer(async (req, res) => {
   try {
+    if (req.method === "POST" && req.url === "/api/preview") return await answerPreview(req, res);
     const { pathname } = new URL(req.url, "http://localhost");
     const path = normalize(decodeURIComponent(pathname));
     const file = join(root, path.endsWith(sep) ? `${path}index.html` : path);

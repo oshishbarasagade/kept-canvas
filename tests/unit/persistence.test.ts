@@ -127,6 +127,31 @@ describe("media storage", () => {
   });
 });
 
+describe("trash", () => {
+  it("takes over deleted items with the same write, and gives them back", async () => {
+    const { db, saver } = setup();
+    saver.queue({ a: note("a") });
+    await saver.flush();
+    saver.queueTrash([note("a")]);
+    saver.queue({ a: null });
+    await saver.flush();
+    expect(await db.elements.count()).toBe(0);
+    expect(await db.trash.get("a")).toMatchObject({ element: { id: "a" } });
+    saver.queue({ a: note("a") });
+    await saver.flush();
+    expect(await db.trash.count()).toBe(0);
+  });
+
+  it("keeps files that only the trash still needs", async () => {
+    const db = freshDb();
+    await db.assets.put(asset("pic"));
+    await db.trash.put({ id: "m", deletedAt: 1, element: media("m", "pic") });
+    expect(await purgeUnusedAssets(db)).toBe(0);
+    await db.trash.clear();
+    expect(await purgeUnusedAssets(db)).toBe(1);
+  });
+});
+
 describe("loading", () => {
   it("creates a first canvas for a new workspace, once", async () => {
     const db = freshDb();

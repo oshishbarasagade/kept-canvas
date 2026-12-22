@@ -12,6 +12,7 @@ import type { WorkspaceDB } from "./db";
 import { EXTENSIONS } from "./media";
 import type { AssetMeta } from "./types";
 import { hasAsset } from "./types";
+import { withStored } from "./backup";
 
 type Dir = FileSystemDirectoryHandle;
 
@@ -157,7 +158,7 @@ export async function writeFolder(
     entries.push(entry);
   }
   const stored = new Set(entries.map((a) => a.id));
-  const kept = elements.filter((el) => !hasAsset(el) || stored.has(el.assetId));
+  const kept = withStored(elements, stored);
 
   const revision = crypto.randomUUID();
   // Remember both: if this stops halfway, either one is still recognised as our own.

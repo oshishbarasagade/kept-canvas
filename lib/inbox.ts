@@ -1,8 +1,7 @@
-import { LINK } from "./actions";
 import { parseElement } from "./backup";
 import { AUDIO, initialSize, MediaError, readMedia } from "./media";
 import { boundsOf, toWorld } from "./geometry";
-import { fit, NOTE, TEXT, TODO } from "./measure";
+import { fit, LINK, NOTE, TEXT, TODO } from "./measure";
 import {
   type CanvasRequest,
   failedName,
@@ -55,7 +54,7 @@ async function build(item: NewItem, canvasId: string, inbox: Dir): Promise<{ el:
   }
   const size =
     item.type === "link"
-      ? LINK
+      ? { width: LINK.width, height: LINK.height }
       : item.type === "note"
         ? { width: item.text?.length > 400 ? 360 : NOTE.width, height: 1 }
         : { width: item.type === "todo" ? TODO.width : MEDIA_SIZE, height: 1 };

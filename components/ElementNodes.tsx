@@ -2,10 +2,10 @@ import { type ComponentType, memo, useEffect, useState } from "react";
 import { Ellipse, Image as KonvaImage, Line, Path, Rect, Text } from "react-konva";
 import { db } from "@/lib/db";
 import { intersects, visibleWorld } from "@/lib/geometry";
-import { paint } from "@/lib/paint";
+import { cover, iconPlace, linkPicture, paint, paintOver, type Shape } from "@/lib/paint";
 import { useStore } from "@/lib/store";
 import { fontStack, RADIUS, TILE, TILE_TEXT } from "@/lib/style";
-import { type CanvasElement, isMedia, type MediaElement } from "@/lib/types";
+import { type CanvasElement, isMedia, type LinkElement, type MediaElement } from "@/lib/types";
 import { useLook } from "./useLook";
 
 /** Larger images are drawn from a copy of this size until they are shown bigger. */
@@ -98,10 +98,38 @@ function Painted({ el, editing }: { el: CanvasElement; editing: boolean }) {
       : el.type === "todo"
         ? shapes.filter((shape) => shape.kind !== "Text")
         : shapes.slice(0, 1);
-  return shown.map(({ kind, ...props }, i) => {
+  if (el.type !== "link" || !el.preview) return <Shapes list={shown} />;
+  return (
+    <>
+      <Shapes list={shown} />
+      {el.assetId && <LinkPicture el={el} assetId={el.assetId} />}
+      {el.preview.icon && <LinkIcon el={el} src={el.preview.icon} />}
+      <Shapes list={paintOver(el)} />
+    </>
+  );
+}
+
+const Shapes = ({ list }: { list: Shape[] }) =>
+  list.map(({ kind, ...props }, i) => {
     const Kind = KINDS[kind] as ComponentType<typeof props>;
     return <Kind key={i} {...props} />;
   });
+
+function LinkPicture({ el, assetId }: { el: LinkElement; assetId: string }) {
+  const { image } = useBitmap(assetId, false);
+  const box = linkPicture(el);
+  if (!box) return null;
+  return image ? <KonvaImage image={image} crop={cover(image, box)} {...box} /> : <Rect {...box} fill={TILE} />;
+}
+
+function LinkIcon({ el, src }: { el: LinkElement; src: string }) {
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    const next = new Image();
+    next.src = src;
+    next.decode().then(() => setImage(next), () => {});
+  }, [src]);
+  return image && <KonvaImage image={image} {...iconPlace(el)} />;
 }
 
 function ImageNode({ el }: { el: MediaElement }) {
@@ -113,7 +141,7 @@ function ImageNode({ el }: { el: MediaElement }) {
   return (
     <>
       {image ? (
-        <KonvaImage image={image} {...box} cornerRadius={RADIUS} />
+        <KonvaImage image={image} {...box} cornerRadius={RADIUS} opacity={el.opacity ?? 1} />
       ) : (
         <Rect {...box} cornerRadius={RADIUS} fill={TILE} />
       )}

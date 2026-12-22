@@ -15,8 +15,9 @@ import {
   FONT_SIZES,
   FONTS,
   hasAsset,
-  NOTE_COLORS,
-  type NoteColor,
+  isColor,
+  isFile,
+  type LinkPreview,
   type Point,
   type Settings,
   SHAPES,
@@ -58,6 +59,15 @@ export type Backup = {
 export class BackupError extends Error {}
 
 const loadZip = async () => (await import("jszip")).default;
+
+/** Leaves out items whose file is missing. Links only lose their picture. */
+export const withStored = (elements: CanvasElement[], stored: Set<string>): CanvasElement[] =>
+  elements.flatMap((el) => {
+    if (!hasAsset(el) || stored.has(el.assetId)) return [el];
+    if (isFile(el)) return [];
+    const { assetId: _, ...link } = el;
+    return [link];
+  });
 
 /** Folder for each kind of file. */
 export const assetFolder = (kind: AssetKind) => (kind === "audio" ? "assets/audio" : `assets/${kind}s`);
@@ -114,7 +124,7 @@ export async function createBackup(
     zip.file(path, await blob.arrayBuffer(), { compression: "STORE" });
   }
 
-  const kept = elements.filter((el) => !hasAsset(el) || stored.has(el.assetId));
+  const kept = withStored(elements, stored);
   const manifest = createManifest(kept, canvases, entries);
   const json = (value: unknown) => JSON.stringify(value, null, 2);
   zip.file("manifest.json", json(manifest));
@@ -169,6 +179,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPositive = (v: unknown): v is number => isNumber(v) && v > 0;
+const isShare = (v: unknown): v is number => isNumber(v) && v >= 0 && v <= 1;
 const isPoint = (v: unknown): v is Point => isObject(v) && isNumber(v.x) && isNumber(v.y);
 const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
 
@@ -185,8 +196,14 @@ export function parseElement(
   if (!isId(id) || !isId(canvas) || !isNumber(x) || !isNumber(y) || !isPositive(width) || !isPositive(height) || !isNumber(z)) {
     throw bad;
   }
-  const color = NOTE_COLORS.includes(raw.color as NoteColor) && { color: raw.color as NoteColor };
-  const base = { id, canvasId: canvas, x, y, width, height, z, ...(raw.locked === true && { locked: true as const }) };
+  const color = isColor(raw.color) && { color: raw.color };
+  const stroke = isPositive(raw.stroke) && { stroke: Math.min(raw.stroke, 10_000) };
+  const fill = isShare(raw.fill) && { fill: raw.fill };
+  const base = {
+    id, canvasId: canvas, x, y, width, height, z,
+    ...(raw.locked === true && { locked: true as const }),
+    ...(isShare(raw.opacity) && raw.opacity < 1 && { opacity: raw.opacity }),
+  };
   if (raw.type === "note" && typeof raw.text === "string") {
     return { ...base, type: "note", text: raw.text, ...color };
   }
@@ -206,10 +223,10 @@ export function parseElement(
     }
     const name = typeof raw.name === "string" ? raw.name.slice(0, 255) : "Audio";
     const duration = isPositive(raw.duration) ? raw.duration : 0;
-    return { ...base, type: "audio", assetId: raw.assetId, name, duration };
+    return { ...base, type: "audio", assetId: raw.assetId, name, duration, ...color };
   }
   if (raw.type === "shape" && SHAPES.includes(raw.kind as never)) {
-    return { ...base, type: "shape", kind: raw.kind as (typeof SHAPES)[number], ...color };
+    return { ...base, type: "shape", kind: raw.kind as (typeof SHAPES)[number], ...color, ...stroke, ...fill };
   }
   if (raw.type === "arrow" && isPoint(raw.start) && isPoint(raw.end)) {
     const { start, end } = raw;
@@ -221,13 +238,14 @@ export function parseElement(
       ...(isId(raw.startId) && { startId: raw.startId }),
       ...(isId(raw.endId) && { endId: raw.endId }),
       head: raw.head === true,
+      ...stroke,
       ...color,
     };
   }
   if (raw.type === "draw" && Array.isArray(raw.points) && isPositive(raw.stroke)) {
-    const { points, stroke } = raw;
+    const { points } = raw;
     if (points.length < 4 || points.length % 2 || !points.every(isNumber)) throw bad;
-    return { ...base, type: "draw", points, stroke, ...color };
+    return { ...base, type: "draw", points, stroke: raw.stroke, ...color };
   }
   if (raw.type === "todo" && Array.isArray(raw.items) && raw.items.length) {
     const items = raw.items.map((item: unknown) => {
@@ -237,14 +255,28 @@ export function parseElement(
     return { ...base, type: "todo", items, ...color };
   }
   if (raw.type === "frame" && typeof raw.title === "string") {
-    return { ...base, type: "frame", title: raw.title.slice(0, 200), ...color };
+    return { ...base, type: "frame", title: raw.title.slice(0, 200), ...color, ...fill };
   }
   if (raw.type === "link" && typeof raw.url === "string" && typeof raw.title === "string") {
     const url = parseUrl(raw.url);
     if (!url) throw bad;
-    return { ...base, type: "link", url, title: raw.title.slice(0, 200) };
+    const preview = parsePreview(raw.preview);
+    const picture = preview && isId(raw.assetId) && kindOf(raw.assetId) === "image" && { assetId: raw.assetId };
+    return { ...base, type: "link", url, title: raw.title.slice(0, 200), ...color, ...(preview && { preview }), ...picture };
   }
   throw bad;
+}
+
+export function parsePreview(raw: unknown): LinkPreview | null {
+  if (!isObject(raw)) return null;
+  const text = (v: unknown, length: number) => (typeof v === "string" ? v.slice(0, length) : "");
+  const icon = text(raw.icon, 20_000);
+  return {
+    title: text(raw.title, 200),
+    description: text(raw.description, 400),
+    ...(/^data:image\/png;base64,[\w+/=]+$/.test(icon) && { icon }),
+    ...(isPositive(raw.ratio) && { ratio: raw.ratio }),
+  };
 }
 
 export function parseSettings(raw: unknown): Settings {
@@ -260,6 +292,7 @@ export function parseSettings(raw: unknown): Settings {
   s.density = pick(DENSITIES, raw.density, s.density);
   if (/^(dark|light|#[0-9a-f]{6})$/i.test(String(raw.background))) s.background = String(raw.background);
   if (typeof raw.grid === "boolean") s.grid = raw.grid;
+  if (typeof raw.linkPreviews === "boolean") s.linkPreviews = raw.linkPreviews;
   if (isId(raw.currentCanvasId)) s.currentCanvasId = raw.currentCanvasId;
   return s;
 }

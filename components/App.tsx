@@ -16,6 +16,7 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Toasts } from "./Toasts";
 import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
+import { TrashButton, TrashDialog } from "./TrashDialog";
 import { useShortcuts } from "./useShortcuts";
 import { ZoomControl } from "./ZoomControl";
 
@@ -150,6 +151,7 @@ function Workspace() {
       <TopBar />
       <Toolbar />
       <ZoomControl />
+      <TrashButton />
       <Toasts />
       {dialog === "search" && <SearchDialog onClose={() => setDialog(null)} />}
       {dialog === "settings" && <SettingsDialog onClose={() => setDialog(null)} />}
@@ -161,6 +163,7 @@ function Workspace() {
       )}
       {linking && <LinkDialog />}
       <ContextMenu />
+      {dialog === "trash" && <TrashDialog onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
     </main>
   );

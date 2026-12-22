@@ -1,6 +1,6 @@
 import type { Table } from "dexie";
 import type { SettingRow, WorkspaceDB } from "./db";
-import type { CanvasElement, CanvasInfo, Changes, Settings } from "./types";
+import type { CanvasElement, CanvasInfo, Changes, Settings, TrashRow } from "./types";
 
 export type SaveStatus = "saving" | "saved" | "error";
 
@@ -19,10 +19,16 @@ type Batch = {
   elements: Map<string, CanvasElement | null>;
   canvases: Map<string, CanvasInfo | null>;
   settings: Map<string, SettingRow | null>;
+  trash: Map<string, TrashRow | null>;
 };
-const TABLES = ["elements", "canvases", "settings"] as const;
+const TABLES = ["elements", "canvases", "settings", "trash"] as const;
 
-const emptyBatch = (): Batch => ({ elements: new Map(), canvases: new Map(), settings: new Map() });
+const emptyBatch = (): Batch => ({
+  elements: new Map(),
+  canvases: new Map(),
+  settings: new Map(),
+  trash: new Map(),
+});
 const isEmpty = (b: Batch) => TABLES.every((t) => b[t].size === 0);
 
 /** Both batches in one, where `newer` wins. */
@@ -30,6 +36,7 @@ const merge = (older: Batch, newer: Batch): Batch => ({
   elements: new Map([...older.elements, ...newer.elements]),
   canvases: new Map([...older.canvases, ...newer.canvases]),
   settings: new Map([...older.settings, ...newer.settings]),
+  trash: new Map([...older.trash, ...newer.trash]),
 });
 
 /**
@@ -65,7 +72,7 @@ export function createSaver({ db, onStatus, delay = 600, maxWait = 3000, retryDe
     inFlight = batch;
     waitingSince = 0;
     try {
-      await db.transaction("rw", db.elements, db.canvases, db.settings, async () => {
+      await db.transaction("rw", db.elements, db.canvases, db.settings, db.trash, async () => {
         for (const name of TABLES) {
           const rows = [...batch[name]] as [string, object | null][];
           const puts = rows.flatMap(([, row]) => (row ? [row] : []));
@@ -146,8 +153,17 @@ export function createSaver({ db, onStatus, delay = 600, maxWait = 3000, retryDe
     flushOnExit,
     isDirty,
     queue(changes: Changes, immediate = false) {
-      for (const id in changes) queue.elements.set(id, changes[id] ?? null);
+      for (const id in changes) {
+        queue.elements.set(id, changes[id] ?? null);
+        // Whatever is on a canvas again is no longer in the trash.
+        if (changes[id]) queue.trash.set(id, null);
+      }
       queued(immediate, false);
+    },
+    /** Goes before the removal of the items, so that both are written together. */
+    queueTrash(elements: CanvasElement[]) {
+      const deletedAt = Date.now();
+      for (const element of elements) queue.trash.set(element.id, { id: element.id, deletedAt, element });
     },
     /** `quiet` leaves the indicator alone, for view state such as scrolling around. */
     queueCanvas(canvas: CanvasInfo, quiet = false) {

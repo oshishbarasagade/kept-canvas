@@ -16,7 +16,7 @@ import {
   type CanvasElement,
   type CanvasInfo,
   FIRST_CANVAS_ID,
-  hasAsset,
+  isFile,
   type Settings,
   textOf,
 } from "../lib/types";
@@ -169,7 +169,7 @@ export function findCanvas(ws: Workspace, wanted?: string): CanvasInfo {
 }
 
 export const nameOf = (ws: Workspace, el: CanvasElement) =>
-  (hasAsset(el) && ws.media.get(el.assetId)?.name) || textOf(el).split("\n")[0]!.slice(0, 60);
+  (isFile(el) && ws.media.get(el.assetId)?.name) || textOf(el).split("\n")[0]!.slice(0, 60);
 
 /** Finds an item by its id, the start of its id, or its name. */
 export function findItem<T extends CanvasElement>(

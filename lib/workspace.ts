@@ -39,13 +39,14 @@ import {
   type Asset,
   type AudioElement,
   type Changes,
-  hasAsset,
+  isFile,
   type MediaElement,
   textOf,
+  type TrashRow,
   type Point,
 } from "./types";
 
-const FULL = "Your browser’s storage is full. Delete some media, then try again.";
+const FULL = "Your browser’s storage is full. Delete some media, empty the trash and try again.";
 
 let lastError: unknown;
 
@@ -88,6 +89,7 @@ function show(canvas: CanvasInfo, elements: CanvasElement[]) {
     elements: Object.fromEntries(elements.map((el) => [el.id, fit(el)])),
     selection: [],
     soundId: null,
+    playerId: null,
     tool: "select",
     ...(histories.get(canvas.id) ?? { past: [], future: [] }),
   });
@@ -105,6 +107,7 @@ export async function openWorkspace() {
   await reload();
   connectPersistence({
     elements: (changes, immediate) => saver.queue(changes, immediate),
+    trash: (elements) => saver.queueTrash(elements),
     settings: (patch) => saver.queueSettings(patch),
     view(viewport) {
       const { canvases, canvasId } = getState();
@@ -179,8 +182,10 @@ export async function deleteCanvas(id: string) {
   const canvas = getState().canvases.find((c) => c.id === id)!;
   try {
     const removed = await saver.track(() =>
-      db.transaction("rw", db.canvases, db.elements, async () => {
+      db.transaction("rw", db.canvases, db.elements, db.trash, async () => {
         const elements = await loadElements(db, id);
+        const deletedAt = Date.now();
+        await db.trash.bulkPut(elements.map((element) => ({ id: element.id, deletedAt, element })));
         await db.canvases.delete(id);
         await db.elements.bulkDelete(elements.map((el) => el.id));
         return elements;
@@ -196,8 +201,9 @@ export async function deleteCanvas(id: string) {
 async function restoreCanvas(canvas: CanvasInfo, elements: CanvasElement[]) {
   try {
     await saver.track(() =>
-      db.transaction("rw", db.canvases, db.elements, async () => {
+      db.transaction("rw", db.canvases, db.elements, db.trash, async () => {
         await db.canvases.put(canvas);
+        await db.trash.bulkDelete(elements.map((el) => el.id));
         await db.elements.bulkPut(elements);
       }),
     );
@@ -232,6 +238,31 @@ export async function allTexts() {
     (el) => textOf(el).trim() !== "",
   );
 }
+
+export async function loadTrash(): Promise<TrashRow[]> {
+  await saver.flush();
+  return (await db.trash.toArray()).sort((a, b) => b.deletedAt - a.deletedAt);
+}
+
+/** Puts a deleted item back where it was, as an undoable step, and shows it. */
+export async function restoreFromTrash({ id, element }: TrashRow) {
+  const { canvases, canvasId } = getState();
+  const home = canvases.some((c) => c.id === element.canvasId) ? element.canvasId : canvasId;
+  if (!(await switchCanvas(home)) || !(await settle())) return;
+  // Something with this id can be back already, for example from a backup.
+  const taken = await db.elements.get(id);
+  const restored = { ...element, canvasId: home, ...(taken && { id: crypto.randomUUID() }), z: topZ() + 1 };
+  commit({ [restored.id]: fit(restored) }, { immediate: true, trash: true });
+  if (taken) await saver.track(() => db.trash.delete(id));
+  await goToElement(restored);
+}
+
+/** Their files go at the next start, together with the ones only undo still needs. */
+export const deleteFromTrash = (ids: string[]) =>
+  saver.track(async () => {
+    await saver.flush();
+    await db.trash.bulkDelete(ids);
+  });
 
 let askedForPersistence = false;
 
@@ -395,14 +426,14 @@ export function download(blob: Blob, name: string) {
 
 /** Name of the button that saves the files behind `els`, or null if there are none. */
 export function saveLabel(els: CanvasElement[]): string | null {
-  const files = els.filter(hasAsset);
+  const files = els.filter(isFile);
   if (!files.length) return null;
   return files.length === 1 ? `Save ${files[0]!.type}` : `Save ${files.length} files`;
 }
 
 /** Saves the original files, exactly as they were added. */
 export async function saveFiles(els: CanvasElement[]) {
-  const ids = [...new Set(els.filter(hasAsset).map((el) => el.assetId))];
+  const ids = [...new Set(els.filter(isFile).map((el) => el.assetId))];
   let missing = 0;
   for (const [i, id] of ids.entries()) {
     const asset = await db.assets.get(id);

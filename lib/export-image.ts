@@ -3,9 +3,9 @@ import { db } from "./db";
 import { boundsOf } from "./geometry";
 import { FRAME_TITLE } from "./hit";
 import { currentLook } from "./measure";
-import { paint } from "./paint";
+import { cover, iconPlace, linkPicture, paint, paintOver, type Shape } from "./paint";
 import { paperOf, RADIUS, TILE } from "./style";
-import { type CanvasElement, isMedia, type MediaElement } from "./types";
+import { type CanvasElement, isMedia, type LinkElement, type MediaElement } from "./types";
 
 const PADDING = 48;
 const SCALE = 2;
@@ -68,6 +68,24 @@ async function picture(el: MediaElement, scale: number, load: LoadAsset): Promis
   }
 }
 
+/** Picture and icon of a link, as far as they can be read. */
+async function linkImages(el: LinkElement, load: LoadAsset) {
+  const images: (Konva.ImageConfig & { image: ImageBitmap })[] = [];
+  const box = linkPicture(el);
+  const icon = el.preview?.icon;
+  try {
+    const asset = box && el.assetId ? await load(el.assetId) : undefined;
+    if (box && asset) {
+      const image = await createImageBitmap(asset.blob);
+      images.push({ ...box, image, crop: cover(image, box) });
+    }
+    if (icon) images.push({ ...iconPlace(el), image: await createImageBitmap(await (await fetch(icon)).blob()) });
+  } catch {
+    // The card is complete enough without them.
+  }
+  return images;
+}
+
 /** Draws items into a PNG. Videos and animations appear as a still frame. */
 export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
   const canvas = await renderCanvas(elements, (id) => db.assets.get(id));
@@ -114,7 +132,7 @@ export async function renderCanvas(
         try {
           const image = await picture(el, scale, load);
           bitmaps.push(image);
-          layer.add(new Konva.Image({ ...box, image, cornerRadius: RADIUS }));
+          layer.add(new Konva.Image({ ...box, image, cornerRadius: RADIUS, opacity: el.opacity ?? 1 }));
         } catch {
           layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: TILE }));
         }
@@ -124,8 +142,16 @@ export async function renderCanvas(
           layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: paperOf(el, look).fill }));
           continue;
         }
-        for (const { kind, ...config } of paint(el, look)) {
-          layer.add(new Konva[kind](config as never) as Konva.Shape);
+        const draw = (shapes: Shape[]) => {
+          for (const { kind, ...config } of shapes) layer.add(new Konva[kind](config as never) as Konva.Shape);
+        };
+        draw(paint(el, look));
+        if (el.type === "link" && el.preview) {
+          for (const image of await linkImages(el, load)) {
+            bitmaps.push(image.image);
+            layer.add(new Konva.Image(image));
+          }
+          draw(paintOver(el));
         }
       }
     }

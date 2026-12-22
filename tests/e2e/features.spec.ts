@@ -10,7 +10,7 @@ test("several canvases keep their items, views and undo steps apart", async ({ p
   await expect(page.getByRole("button", { name: "Reset zoom" })).toContainText("125%");
   await newCanvas(page);
   await expect(page.getByTestId("canvas-name")).toHaveText("My Canvas 2");
-  await expect(page.getByText("Everything stays on this device.")).toBeVisible();
+  await expect(page.getByText("Everything is stored on this device.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset zoom" })).toContainText("100%");
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await addNote(page, 400, 300, "On the second");

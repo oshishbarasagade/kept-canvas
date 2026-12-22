@@ -9,7 +9,7 @@ const paths = entries
   .filter((e) => e.isFile())
   .map((e) => relative(OUT, join(e.parentPath, e.name)).split(sep).join("/"))
   // .txt files are only used for navigation between pages, and there is just one page.
-  .filter((p) => !/(^sw\.js$|\.txt$|\.map$|^404|^_not-found)/.test(p))
+  .filter((p) => !/(^sw\.js$|^social\.png$|\.txt$|\.map$|^404|^_not-found)/.test(p))
   .sort();
 
 const hash = createHash("sha256");

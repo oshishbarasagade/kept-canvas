@@ -1,4 +1,4 @@
-import type { Appearance, ColoredType, NoteColor } from "./types";
+import type { Appearance, Color, ColoredType, NoteColor } from "./types";
 
 /** Looks of canvas items, shared by the screen, the text editor and image export. */
 export const RADIUS = 6;
@@ -92,10 +92,12 @@ export function lookOf(settings: Pick<Appearance, "fontSize" | "background">, fo
   };
 }
 
+const isHex = (color: Color): color is `#${string}` => color.startsWith("#");
+
 /** On light canvases, plain paper would disappear. There it is white with a fine outline. */
-export function paperOf(el: { color?: NoteColor }, look: Look) {
+export function paperOf(el: { color?: Color }, look: Look) {
   const color = el.color ?? "paper";
-  const { fill, ink } = PAPER[color];
+  const { fill, ink } = isHex(color) ? { fill: color, ink: isLightColor(color) ? "#26272c" : "#f4f3ef" } : PAPER[color];
   const light = look.ink === ON_LIGHT.ink;
   return {
     fill: light && color === "paper" ? "#ffffff" : fill,
@@ -104,16 +106,37 @@ export function paperOf(el: { color?: NoteColor }, look: Look) {
   };
 }
 
-export const lineColor = (color: NoteColor | undefined, look: Look) =>
-  color && color !== "paper" ? LINES[color] : look.ink;
+export const lineColor = (color: Color | undefined, look: Look) =>
+  !color || color === "paper" ? look.ink : isHex(color) ? color : LINES[color];
+
+/** Links and audio. They look like the app until they get a colour. */
+export function cardOf(el: { color?: Color }, look: Look) {
+  if (!el.color || el.color === "paper") return { fill: look.card, ink: look.ink, muted: look.muted, line: look.cardLine };
+  const { fill, ink } = paperOf(el, look);
+  return { fill, ink, muted: `${ink}b3`, line: look.cardLine };
+}
+
+const alpha = (value: number) =>
+  Math.round(Math.min(1, Math.max(0, value)) * 255).toString(16).padStart(2, "0");
+
+/** How solid shapes and frames are unless the user changes it. */
+export const FILL = { shape: 0.1, frame: 0.14 };
+export const fillOf = (color: Color | undefined, fill: number, look: Look) => `${lineColor(color, look)}${alpha(fill)}`;
 
 /** Frames get a hint of their colour, so that what is in them stays readable. */
-export function frameOf(el: { color?: NoteColor }, look: Look) {
-  if (!el.color || el.color === "paper") return { fill: look.area, line: look.areaLine, title: look.muted };
+export function frameOf(el: { color?: Color; fill?: number }, look: Look) {
+  if (!el.color || el.color === "paper") {
+    const fill = el.fill === undefined ? look.area : fillOf(undefined, el.fill, look);
+    return { fill, line: look.areaLine, title: look.muted };
+  }
   const line = lineColor(el.color, look);
-  return { fill: `${line}24`, line: `${line}a6`, title: line };
+  return { fill: fillOf(el.color, el.fill ?? FILL.frame, look), line: `${line}a6`, title: line };
 }
 
 /** Colour of a swatch for the given kind of item. */
-export const swatchOf = (type: ColoredType, color: NoteColor, look: Look) =>
-  type === "note" || type === "todo" ? PAPER[color].fill : lineColor(color, look);
+export const swatchOf = (type: ColoredType, color: Color, look: Look) =>
+  type === "link" || type === "audio"
+    ? cardOf({ color }, look).fill
+    : type === "note" || type === "todo"
+      ? isHex(color) ? color : PAPER[color].fill
+      : lineColor(color, look);

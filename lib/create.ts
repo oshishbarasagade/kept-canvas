@@ -1,7 +1,7 @@
 import { connectTarget, withEnds } from "./connect";
 import { fromPoints, simplify } from "./draw";
 import { touches } from "./hit";
-import { getState, recordHistory, select, setTool, toolColor, topZ, updateLive, useStore } from "./store";
+import { getState, recordHistory, select, setTool, toolColor, toolWidth, topZ, updateLive, useStore } from "./store";
 import type { ArrowElement, CanvasElement, Changes, DrawElement, FrameElement, Point, ShapeElement } from "./types";
 
 /** An item being drawn with the pointer, from pressing to letting go. */
@@ -118,20 +118,22 @@ export type DrawingTool = "shape" | "arrow" | "draw" | "frame";
 export const isDrawingTool = (tool: string): tool is DrawingTool =>
   ["shape", "arrow", "draw", "frame"].includes(tool);
 
+const lineWidth = (tool: "shape" | "arrow") => (toolWidth(tool) === 2 ? {} : { stroke: toolWidth(tool) });
+
 export function beginCreation(tool: DrawingTool, start: Point): Creation {
   const { canvasId, options } = getState();
   const base = { id: crypto.randomUUID() as string, canvasId, ...start, width: 1, height: 1, z: topZ() + 1 };
   select([]);
   if (tool === "shape") {
-    return createBox({ ...base, type: "shape", kind: options.shape, ...toolColor(tool) }, start, { width: 180, height: 120 });
+    return createBox({ ...base, type: "shape", kind: options.shape, ...toolColor(tool), ...lineWidth(tool) }, start, { width: 180, height: 120 });
   }
   if (tool === "frame") {
     // Frames go to the back, so that they never cover what they are put around.
     const z = all().reduce((min: number, el: CanvasElement) => Math.min(min, el.z), 1) - 1;
     return createBox({ ...base, z, type: "frame", title: "Frame", ...toolColor(tool) }, start, { width: 480, height: 320 });
   }
-  if (tool === "arrow") return createArrow({ ...base, type: "arrow", head: options.arrow === "arrow", ...toolColor(tool) }, start);
+  if (tool === "arrow") return createArrow({ ...base, type: "arrow", head: options.arrow === "arrow", ...toolColor(tool), ...lineWidth(tool) }, start);
   if (options.draw === "eraser") return createEraser(start);
   const { id, z } = base;
-  return createDrawing({ id, canvasId, z, type: "draw", stroke: screenSize(3), ...toolColor(tool) }, start);
+  return createDrawing({ id, canvasId, z, type: "draw", stroke: screenSize(toolWidth(tool) * 1.5), ...toolColor(tool) }, start);
 }

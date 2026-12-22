@@ -7,7 +7,7 @@ export const FRAME_TITLE = 26;
 
 /** Whether `p` touches what is visible of an item. `slack` makes thin lines easier to hit. */
 export function touches(el: CanvasElement, p: Point, slack: number): boolean {
-  if (el.type === "arrow") return distanceToSegment(p, el.start, el.end) <= slack + 2;
+  if (el.type === "arrow") return distanceToSegment(p, el.start, el.end) <= slack + Math.max(2, (el.stroke ?? 2) / 2);
   if (el.type === "draw") {
     const near = slack + el.stroke / 2;
     const { x, y, width, height } = el;

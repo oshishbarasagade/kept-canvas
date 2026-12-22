@@ -20,12 +20,10 @@ import {
   Type,
 } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
-import { setTool, type Tool, type ToolOptions, useStore } from "@/lib/store";
-import { PAPER, swatchOf } from "@/lib/style";
-import { COLORED, type ColoredType, NOTE_COLORS } from "@/lib/types";
+import { LINE_WIDTHS, type LineTool, setTool, type Tool, type ToolOptions, useStore } from "@/lib/store";
+import { COLORED, type ColoredType } from "@/lib/types";
 import { pickMedia, takeScreenshot } from "./pickMedia";
-import { Swatch } from "./Swatch";
-import { useLook } from "./useLook";
+import { Colors } from "./Swatch";
 
 type ToolItem = { tool: Tool; label: string; key: string; icon: LucideIcon; run: () => void };
 
@@ -93,7 +91,7 @@ const hasColors = (tool: Tool): tool is ColoredType => COLORED.includes(tool as 
 
 /** Height of a button with its gap, and of everything around the buttons. */
 const SPACE = { compact: 36, comfortable: 42 };
-const SURROUNDINGS = 110;
+const SURROUNDINGS = 150;
 
 export function Toolbar() {
   const active = useStore((s) => s.tool);
@@ -162,29 +160,49 @@ function Options({ tool }: { tool: ColoredType }) {
   const erasing = useStore((s) => tool === "draw" && s.options.draw === "eraser");
   return (
     <div className="absolute top-1/2 left-full ml-3 flex -translate-y-1/2 animate-fade flex-col rounded-[13px] bg-surface p-1 shadow-float">
-      {hasVariants(tool) && <Variants tool={tool} />}
-      {!erasing && <Colors tool={tool} />}
+      {hasVariants(tool) && (
+        <div className="flex gap-1">
+          <Variants tool={tool} />
+          {!erasing && <Widths tool={tool} />}
+        </div>
+      )}
+      {!erasing && <ToolColors tool={tool} />}
     </div>
   );
 }
 
-function Colors({ tool }: { tool: ColoredType }) {
+function ToolColors({ tool }: { tool: ColoredType }) {
   const current = useStore((s) => s.colors[tool] ?? "paper");
-  const look = useLook();
   return (
-    <div role="radiogroup" aria-label={`${tool} colour`} className="flex">
-      {NOTE_COLORS.map((name) => (
+    <Colors
+      type={tool}
+      current={current}
+      role="radio"
+      onPick={(color) => useStore.setState((s) => ({ colors: { ...s.colors, [tool]: color } }))}
+    />
+  );
+}
+
+const WIDTH_NAMES = ["Thin", "Medium", "Thick"];
+
+function Widths({ tool }: { tool: LineTool }) {
+  const current = useStore((s) => s.widths[tool] ?? LINE_WIDTHS[0]);
+  return (
+    <div role="radiogroup" aria-label={`${tool} line`} className="ml-auto flex">
+      {LINE_WIDTHS.map((width, i) => (
         <button
-          key={name}
+          key={width}
           type="button"
           role="radio"
-          aria-label={PAPER[name].label}
-          aria-checked={name === current}
+          aria-label={WIDTH_NAMES[i]}
+          aria-checked={width === current}
           onMouseDown={keepFocus}
-          onClick={() => useStore.setState((s) => ({ colors: { ...s.colors, [tool]: name } }))}
-          className="group grid h-8 w-7 place-items-center rounded-[8px]"
+          onClick={() => useStore.setState((s) => ({ widths: { ...s.widths, [tool]: width } }))}
+          className={`grid h-8 w-[22px] place-items-center rounded-[9px] transition-colors ${
+            width === current ? "bg-tint/[0.13] text-ink" : "text-muted hover:bg-hover hover:text-ink"
+          }`}
         >
-          <Swatch fill={swatchOf(tool, name, look)} active={name === current} />
+          <span className="w-3.5 rounded-full bg-current" style={{ height: 1.5 + i * 2 }} />
         </button>
       ))}
     </div>

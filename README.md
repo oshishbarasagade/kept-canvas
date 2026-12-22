@@ -21,7 +21,9 @@ npm start          # serves ./out on http://localhost:3000
 ```
 
 `out` contains plain static files. Host it on any static host, at the root of a domain and over
-HTTPS (browsers require it for offline support; `localhost` also works).
+HTTPS (browsers require it for offline support; `localhost` also works). Only link previews need a
+server: `api/preview.mjs` runs as a function on Vercel, and `npm start` includes it. Without it, and
+in `npm run dev`, links stay plain.
 
 ## Use it
 
@@ -37,15 +39,20 @@ HTTPS (browsers require it for offline support; `localhost` also works).
 | Select several | Drag a box on empty canvas, Shift + click, or Ctrl/⌘ + A. Shift adds to the selection |
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
 | Save an image, video or audio file | Ctrl/⌘ + S, or right-click |
+| Colour, line width, fill, opacity | The coloured dot above the selected item. The last colour is any you like |
 | Lock or unlock | Ctrl/⌘ + Shift + L, or the lock above the selected item |
 | Move without snapping | Hold Ctrl/⌘ while dragging |
 | Bring to front, send to back | `]` and `[` |
 | Search notes on all canvases | Ctrl/⌘ + F |
 | Fit to screen, all shortcuts | Shift + 1, `?` |
 | Delete, undo, redo | Delete, Ctrl/⌘ + Z, Ctrl/⌘ + Shift + Z |
+| Bring back something deleted | The trash, bottom left |
 
 Videos start muted and by themselves, up to eight at a time to avoid lag. The buttons in their corner
 play, pause and turn on the sound.
+
+New links show the title, text and picture of their website. YouTube and Vimeo videos play inside the
+card, once you click them.
 
 Arrows that start or end on an item stick to it. Frames take everything along whose middle is inside.
 Shift draws even shapes and straight angles. Screenshots need a browser on a computer.
@@ -106,6 +113,11 @@ Pictures are drawn by the installed Chrome or Edge in the background. Claude can
 
 - The workspace lives in this browser's IndexedDB. Clearing the site's data deletes it, so export a
   backup now and then.
+- **Link previews** are the one thing that needs a server, because browsers don't let one website read
+  another. The address of a new link goes to the server the app comes from, which reads the page and
+  sends back title, text and picture. It keeps nothing. The result is stored in your browser like
+  everything else. Settings can turn this off. A video from YouTube or Vimeo loads from there
+  when you play it.
 - Capacity depends on the browser's quota. Settings shows how much is used.
 - **Connected folder** (Chrome and Edge on a computer): Settings can keep a copy of the workspace as
   real files in a folder. Changes go from the app to the folder. If something else changes the
@@ -115,7 +127,8 @@ Pictures are drawn by the installed Chrome or Edge in the background. Claude can
   `assets/`. It is checked completely before anything is imported, and an import succeeds as a whole
   or changes nothing. One ZIP can hold up to 1.7 GB of media. A connected folder has no
   such limit.
-- Deleted media stays on disk until the next launch, so that undo works.
+- Deleted items stay in the trash until you empty it. It is not part of backups. Their media is removed
+  from the disk at the next launch after that.
 - App updates are installed in the background. A tab that was just opened switches by itself, others
   offer to reload.
 
@@ -125,10 +138,11 @@ Pictures are drawn by the installed Chrome or Edge in the background. Claude can
 | --- | --- |
 | `lib/store.ts` | App state, undo history, view (Zustand) |
 | `lib/saver.ts` | Autosave: debounced, batched, retried, safe on tab close |
-| `lib/db.ts` | Database with `elements`, `assets`, `canvases`, `settings` (Dexie) |
+| `lib/db.ts` | Database with `elements`, `assets`, `canvases`, `settings`, `trash` (Dexie) |
 | `lib/backup.ts` | Export, validation and import (JSZip) |
 | `lib/folder.ts`, `lib/folder-sync.ts` | Connected folder (File System Access API) |
 | `lib/inbox.ts`, `lib/requests.ts` | Carries out what Claude asks for |
+| `api/preview.mjs`, `lib/preview.ts` | Previews of links |
 | `lib/tab-lock.ts` | Lets one tab edit at a time |
 | `components/Canvas.tsx` | Mouse, touch, wheel, drop and paste |
 | `lib/paint.ts` | What each item looks like, for the screen and for image export |

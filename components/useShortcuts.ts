@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { duplicateSelection, moveToLayer, selectAll, selectedElements, toggleLock } from "@/lib/actions";
 import { withContents } from "@/lib/frames";
+import { isTextField } from "@/lib/platform";
 import { moveElement } from "@/lib/resize";
 import {
   beginEdit,
@@ -48,7 +49,7 @@ export function useShortcuts() {
         event.preventDefault();
         return setDialog("search");
       }
-      if ((event.target as HTMLElement).closest?.("input, textarea")) {
+      if (isTextField(event.target)) {
         if (key === "escape") endEdit();
         return;
       }

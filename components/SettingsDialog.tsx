@@ -101,6 +101,7 @@ const MODES: { mode: WheelMode; label: string }[] = [
 
 function CanvasPanel() {
   const wheelMode = useStore((s) => s.settings.wheelMode);
+  const linkPreviews = useStore((s) => s.settings.linkPreviews);
   return (
     <>
       <Block title="Scroll wheel" text="What scrolling does on the canvas. Ctrl or ⌘ always zooms.">
@@ -120,6 +121,20 @@ function CanvasPanel() {
             </button>
           ))}
         </div>
+      </Block>
+      <Block
+        title="Link previews"
+        text="Shows title, text and picture of a website. For that, the address of a new link goes through the server this app comes from, which doesn’t keep it."
+      >
+        <label className="inline-flex cursor-pointer items-center gap-2.5">
+          <input
+            type="checkbox"
+            checked={linkPreviews}
+            onChange={(event) => updateSettings({ linkPreviews: event.target.checked })}
+            className="size-4 accent-ink"
+          />
+          Load previews for new links
+        </label>
       </Block>
       <Block title="Keyboard shortcuts" text="Everything on the canvas has a key.">
         <button type="button" className={BUTTON} onClick={() => setDialog("shortcuts")}>

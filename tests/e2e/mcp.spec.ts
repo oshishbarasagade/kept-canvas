@@ -54,7 +54,7 @@ type Content = { type: string; text?: string; data?: string; mimeType?: string }
 async function startServer(folder: string, wait = 15_000) {
   const client = new Client({ name: "test", version: "1.0.0" });
   await client.connect(
-    new StdioClientTransport({ command: process.execPath, args: ["mcp/dist/server/index.mjs", folder], env: { ...getDefaultEnvironment(), KEPT_WAIT: String(wait) } }),
+    new StdioClientTransport({ command: process.execPath, args: ["plugin/server/index.mjs", folder], env: { ...getDefaultEnvironment(), KEPT_WAIT: String(wait) } }),
   );
   return {
     client,

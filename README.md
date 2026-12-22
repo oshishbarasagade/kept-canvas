@@ -68,11 +68,17 @@ of a connected folder on your computer. What Claude reads is sent to Claude, lik
 a chat.
 
 1. In Kept, open **Settings → Folder & Workspace → Connect a folder** (Chrome or Edge).
-2. Build the server: `npm install`, then `npm run build:mcp`.
-3. Add it to Claude:
-   - **Claude Desktop:** Settings → Extensions → Advanced settings → Install extension, choose
-     `mcp/dist/kept.mcpb`, then the same folder.
-   - **Claude Code:** `claude mcp add --scope user kept -- node "<this project>/mcp/dist/server/index.mjs" "<folder>"`
+2. Add it to Claude, with the same folder. Needs Node.js 20 or newer.
+   - **Claude Code**, as a plugin:
+
+     ```bash
+     claude plugin marketplace add oshishbarasagade/kept-canvas
+     claude plugin install kept@kept-canvas --config "folder=/path/to/your/Kept folder"
+     ```
+
+   - **Claude Desktop:** run `npm install` and `npm run build:mcp` in this project. Then open
+     Settings → Extensions → Advanced settings → Install extension, and choose `mcp/dist/kept.mcpb`.
+3. Start a new session.
 
 | Tool | What Claude can do |
 | --- | --- |
@@ -129,6 +135,7 @@ Pictures are drawn by the installed Chrome or Edge in the background. Claude can
 | `components/ElementNodes.tsx` | Canvas drawing (React-Konva) |
 | `components/LiveMedia.tsx` | Videos and animated images |
 | `mcp/` | MCP server: `workspace.ts` reads the folder, `browser.ts` and `page.ts` make pictures |
+| `plugin/` | The built plugin for Claude Code. Made by `npm run build:mcp`, not edited by hand |
 | `scripts/` | Service worker generation and local server |
 
 Videos are real `<video>` elements below the canvas. The canvas cuts an opening where a video

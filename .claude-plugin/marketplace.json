@@ -1,0 +1,12 @@
+{
+  "name": "kept-canvas",
+  "description": "The plugin for Kept, a free canvas for images, videos and notes that stays on your computer.",
+  "owner": { "name": "Kept", "url": "https://github.com/oshishbarasagade/kept-canvas" },
+  "plugins": [
+    {
+      "name": "kept",
+      "source": "./plugin",
+      "description": "Lets Claude read your Kept canvases and add to them: notes, to-dos, images and videos."
+    }
+  ]
+}

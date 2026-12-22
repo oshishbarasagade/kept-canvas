@@ -1,0 +1,30 @@
+{
+  "name": "kept",
+  "displayName": "Kept",
+  "version": "1.1.0",
+  "description": "Lets Claude read your Kept canvases and add to them: notes, to-dos, images and videos.",
+  "author": {
+    "name": "Kept",
+    "url": "https://github.com/oshishbarasagade/kept-canvas"
+  },
+  "homepage": "https://kept-canvas.vercel.app",
+  "repository": "https://github.com/oshishbarasagade/kept-canvas",
+  "license": "MIT",
+  "mcpServers": {
+    "kept": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/index.mjs",
+        "${user_config.folder}"
+      ]
+    }
+  },
+  "userConfig": {
+    "folder": {
+      "type": "directory",
+      "title": "Kept folder",
+      "description": "The folder connected in Kept under Settings → Folder & Workspace",
+      "default": ""
+    }
+  }
+}

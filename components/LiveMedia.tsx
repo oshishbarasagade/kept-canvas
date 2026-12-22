@@ -120,7 +120,7 @@ const setPlaying = (id: string, playing: boolean) =>
   useStore.setState((s) => ({ playing: { ...s.playing, [id]: playing } }));
 
 /** Object URL of a stored file. It is released when the element goes away. */
-function useAssetUrl(assetId: string) {
+export function useAssetUrl(assetId: string) {
   const [state, setState] = useState<{ url?: string; missing?: boolean }>({});
   useEffect(() => {
     let url: string | undefined;

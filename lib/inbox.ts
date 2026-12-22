@@ -11,8 +11,8 @@ import {
   REQUEST_NAME,
   REQUEST_VERSION,
 } from "./requests";
-import { getState, toast } from "./store";
-import { type Asset, type CanvasElement, type CanvasInfo, type Point, type Rect, START_VIEW } from "./types";
+import { getState, nameOfCanvas, toast } from "./store";
+import { type Asset, type CanvasElement, type CanvasInfo, type Point, type Rect, START_VIEW, UNSORTED_CANVAS } from "./types";
 import { changeCanvas, goToElement } from "./workspace";
 
 type Dir = FileSystemDirectoryHandle;
@@ -116,7 +116,7 @@ function applyEdits(request: CanvasRequest, current: Record<string, CanvasElemen
 
 /** Carries out a request. Doing it twice changes nothing more. False: try again later. */
 async function carryOut(request: CanvasRequest, inbox: Dir): Promise<boolean> {
-  const canvas = getState().canvases.find((c) => c.id === request.canvasId);
+  const canvas = [...getState().canvases, UNSORTED_CANVAS].find((c) => c.id === request.canvasId);
   if (!canvas) throw new RequestError("The canvas no longer exists.");
   const built: Awaited<ReturnType<typeof build>>[] = [];
   for (const item of request.add) built.push(await build(item, canvas.id, inbox));
@@ -156,8 +156,7 @@ async function carryOut(request: CanvasRequest, inbox: Dir): Promise<boolean> {
 function announce(request: CanvasRequest, changed: CanvasElement[]) {
   const n = request.add.length;
   const what = n ? `added ${n === 1 ? "an item" : `${n} items`}` : "changed an item";
-  const { canvasId, canvases } = getState();
-  const place = request.canvasId === canvasId ? "" : ` on “${canvases.find((c) => c.id === request.canvasId)?.name}”`;
+  const place = request.canvasId === getState().canvasId ? "" : ` on “${nameOfCanvas(request.canvasId)}”`;
   const target = changed.find((el) => el.type === "frame") ?? changed[0]!;
   toast(`Claude ${what}${place}`, { label: "Show", run: () => void goToElement(target) });
 }

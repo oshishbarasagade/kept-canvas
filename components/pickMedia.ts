@@ -33,6 +33,11 @@ export async function pickMedia(kind: keyof typeof ACCEPT) {
   void addFiles(files);
 }
 
+/** Adds files of any kind to the "Unsorted" panel. */
+export async function pickUnsorted() {
+  void addFiles(await pickFiles(Object.values(ACCEPT).join(), true), "unsorted");
+}
+
 /** Opens the import dialog for the chosen file. Nothing is imported yet. */
 export async function pickBackup() {
   const [file] = await pickFiles(".zip,application/zip", false);

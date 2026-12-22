@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useStore } from "@/lib/store";
+import { nameOfCanvas } from "@/lib/store";
 import { type CanvasElement, textOf } from "@/lib/types";
 import { allTexts, goToElement } from "@/lib/workspace";
 import { Dialog } from "./Dialog";
@@ -13,7 +13,6 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const canvases = useStore((s) => s.canvases);
 
   useEffect(() => {
     allTexts().then(setTexts, () => setTexts([]));
@@ -89,7 +88,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             >
               <Snippet text={plain(el)} needle={needle} />
               <span className="max-w-[35%] shrink-0 truncate text-[calc(11.5px*var(--text))] text-muted">
-                {canvases.find((c) => c.id === el.canvasId)?.name}
+                {nameOfCanvas(el.canvasId)}
               </span>
             </button>
           ))}

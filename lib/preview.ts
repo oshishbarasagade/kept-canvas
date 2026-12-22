@@ -1,8 +1,8 @@
 import { db } from "./db";
 import { parsePreview } from "./backup";
 import { fit, LINK } from "./measure";
-import { amend, getState, toast } from "./store";
-import type { Asset, CanvasElement, LinkPreview } from "./types";
+import { amend, getState, toast, updateUnsorted } from "./store";
+import { type Asset, type CanvasElement, type LinkPreview, UNSORTED_ID } from "./types";
 import { hostOf } from "./url";
 import { changeCanvas, saver } from "./workspace";
 
@@ -86,7 +86,7 @@ async function ask(url: string): Promise<{ preview: LinkPreview; asset?: Asset }
 
 /** Fills a link with title, text and picture of its website. `asked`: the user is waiting for it. */
 export async function loadPreview(id: string, asked = false) {
-  const el = getState().elements[id];
+  const el = getState().elements[id] ?? getState().unsorted[id];
   if (el?.type !== "link" || !el.url.startsWith("http")) return;
   const { url, canvasId } = el;
   const failed = (reason: string) => void (asked && toast(reason));
@@ -104,7 +104,10 @@ export async function loadPreview(id: string, asked = false) {
       const width = Math.max(link.width, LINK.width);
       return fit({ ...link, width, preview, ...(asset && { assetId: asset.id }) });
     };
-    if (getState().canvasId === canvasId) amend(id, fill);
+    if (canvasId === UNSORTED_ID) {
+      const waiting = getState().unsorted[id];
+      if (waiting) updateUnsorted({ [id]: fill(waiting) });
+    } else if (getState().canvasId === canvasId) amend(id, fill);
     else await changeCanvas(canvasId, [], (current) => (current[id] ? [fill(current[id])] : []));
   } catch {
     failed("The preview couldn’t be saved.");
@@ -116,7 +119,8 @@ const tried = new Set<string>();
 /** Links from before there were previews, or from a time without internet, get theirs now. */
 export async function loadMissingPreviews(canvasId: string) {
   if (!getState().settings.linkPreviews || !navigator.onLine) return;
-  for (const el of Object.values(getState().elements)) {
+  const { elements, unsorted } = getState();
+  for (const el of [...Object.values(elements), ...Object.values(unsorted)]) {
     if (getState().canvasId !== canvasId) return;
     if (el.type !== "link" || el.preview || tried.has(el.id)) continue;
     tried.add(el.id);

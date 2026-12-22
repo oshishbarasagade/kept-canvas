@@ -46,6 +46,7 @@ in `npm run dev`, links stay plain.
 | Search notes on all canvases | Ctrl/⌘ + F |
 | Fit to screen, all shortcuts | Shift + 1, `?` |
 | Delete, undo, redo | Delete, Ctrl/⌘ + Z, Ctrl/⌘ + Shift + Z |
+| Keep something for later | **Unsorted**, top right. Drag it onto any canvas when it has a place |
 | Bring back something deleted | The trash, bottom left |
 
 Videos start muted and by themselves, up to eight at a time to avoid lag. The buttons in their corner

@@ -5,7 +5,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod";
 import { withContents } from "../lib/frames";
 import type { ItemEdit, NewItem } from "../lib/requests";
-import { type CanvasElement, hasAsset, type MediaElement, NOTE_COLORS, type TodoItem } from "../lib/types";
+import { type CanvasElement, hasAsset, type MediaElement, NOTE_COLORS, type TodoItem, UNSORTED_ID } from "../lib/types";
 import { parseUrl } from "../lib/url";
 import { createRenderer } from "./browser";
 import { countTypes, describe, formatTime, indented, matches, outline, page, readingOrder, TYPES } from "./describe";
@@ -70,7 +70,7 @@ function createServer() {
         const open = currentCanvas(ws).id;
         const lines = ws.canvases.map((c) => {
           const items = ws.elements.filter((el) => el.canvasId === c.id);
-          return `- ${c.name} [${shortId(c.id)}]${c.id === open ? " (open in Kept)" : ""}: ${countTypes(items)}`;
+          return `- ${c.name} [${shortId(c.id)}]${c.id === open ? " (open in Kept)" : c.id === UNSORTED_ID ? " (the side panel for things without a place yet)" : ""}: ${countTypes(items)}`;
         });
         const notes = [
           `Workspace: ${ws.settings.workspaceName}`,

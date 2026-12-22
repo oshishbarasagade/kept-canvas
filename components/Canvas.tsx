@@ -26,7 +26,8 @@ import {
   updateLive,
   useStore,
 } from "@/lib/store";
-import type { CanvasElement, Point, Rect, Viewport } from "@/lib/types";
+import { type CanvasElement, canKeep, type Point, type Rect, type Viewport } from "@/lib/types";
+import { isOverPanel, keepForLater } from "@/lib/unsorted";
 import { addFiles } from "@/lib/workspace";
 import { ElementNodes } from "./ElementNodes";
 import { LiveMediaLayer, VideoControls } from "./LiveMedia";
@@ -218,7 +219,8 @@ export function Canvas() {
       setDropping(false);
       if (dialogOpen()) return;
       const files = [...(event.dataTransfer?.files ?? [])];
-      void addFiles(files, { x: event.clientX, y: event.clientY });
+      const at = { x: event.clientX, y: event.clientY };
+      void addFiles(files, isOverPanel(at) ? "unsorted" : at);
     };
     const isTyping = (event: Event) =>
       isTextField(event.target);
@@ -231,6 +233,10 @@ export function Canvas() {
       if (!data || dialogOpen()) return;
       if (isTyping(event) && (data.getData("text/plain") || !data.files.length)) return;
       event.preventDefault();
+      // Files pasted into the field of the panel belong there.
+      if (isTyping(event) && (event.target as HTMLElement).closest("[data-unsorted]")) {
+        return void addFiles([...data.files], "unsorted");
+      }
       const { screen } = getState();
       pasteFrom(data, lastPointer.current ?? { x: screen.width / 2, y: screen.height / 2 });
     };
@@ -265,7 +271,7 @@ export function Canvas() {
     if (g?.kind === "box") useStore.setState({ moving: false });
     if (g?.kind !== "move") return;
     recordHistory(Object.fromEntries(g.before.map((el) => [el.id, el])));
-    useStore.setState({ moving: false, guides: [] });
+    useStore.setState({ moving: false, guides: [], overUnsorted: false });
   }
 
   function startPan(p: Point) {
@@ -296,7 +302,8 @@ export function Canvas() {
     updateLive(
       Object.fromEntries(g.els.map((el) => [el.id, moveElement(el, dx, dy)])),
     );
-    useStore.setState({ guides: snapped.guides });
+    const overUnsorted = isOverPanel(p) && g.before.every(canKeep);
+    useStore.setState({ guides: overUnsorted ? [] : snapped.guides, overUnsorted });
   }
 
   function drawBox(g: Extract<Gesture, { kind: "box" }>, p: Point) {
@@ -443,6 +450,12 @@ export function Canvas() {
       return;
     }
     const completed = event.type === "pointerup";
+    if (completed && g?.kind === "move" && getState().overUnsorted) {
+      // Back to where they were first, so that undo puts them there.
+      updateLive(Object.fromEntries(g.before.map((el) => [el.id, el])));
+      finishGesture();
+      return keepForLater(g.before);
+    }
     if (completed && g?.kind === "place") {
       gesture.current = null;
       place(g.tool, toWorld({ x: event.clientX, y: event.clientY }, getState().viewport));

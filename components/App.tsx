@@ -18,6 +18,7 @@ import { Sidebar } from "./Toolbar";
 import { TopBar } from "./TopBar";
 import { loadMissingPreviews } from "@/lib/preview";
 import { TrashButton, TrashDialog } from "./TrashDialog";
+import { Unsorted } from "./Unsorted";
 import { useShortcuts } from "./useShortcuts";
 import { ZoomControl } from "./ZoomControl";
 
@@ -155,6 +156,7 @@ function Workspace() {
       <Sidebar />
       <ZoomControl />
       <TrashButton />
+      <Unsorted />
       <Toasts />
       {dialog === "search" && <SearchDialog onClose={() => setDialog(null)} />}
       {dialog === "settings" && <SettingsDialog onClose={() => setDialog(null)} />}

@@ -7,6 +7,7 @@ import {
   Ellipsis,
   ExternalLink,
   Image,
+  Inbox,
   Link,
   Lock,
   LockOpen,
@@ -24,7 +25,8 @@ import { duplicateSelection, moveToLayer, openLink, toggleLinkPart, toggleLock }
 import { toggleAudio } from "@/lib/audio";
 import { deleteSelection, select, useStore } from "@/lib/store";
 import { swatchOf } from "@/lib/style";
-import { type CanvasElement, isColored } from "@/lib/types";
+import { type CanvasElement, canKeep, isColored } from "@/lib/types";
+import { keepForLater } from "@/lib/unsorted";
 import { playerOf } from "@/lib/url";
 import { saveFiles, saveLabel } from "@/lib/workspace";
 import { canStyle, StylePanel } from "./StylePanel";
@@ -105,6 +107,9 @@ export function SelectionPanel({ els }: { els: CanvasElement[] }) {
           { label: "To front", name: "Bring to front", icon: BringToFront, run: () => moveToLayer("front") },
           { label: "To back", name: "Send to back", icon: SendToBack, run: () => moveToLayer("back") },
         ]),
+    ...(els.some((el) => canKeep(el) && !el.locked)
+      ? [{ label: "Unsorted", name: "Move to Unsorted", icon: Inbox, run: () => keepForLater(els) }]
+      : []),
     ...(save ? [{ label: "Save", name: save, icon: Download, run: () => void saveFiles(els) }] : []),
   ];
   const remove: Action = { label: "Delete", icon: Trash2, run: deleteSelection, danger: true };

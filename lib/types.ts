@@ -143,6 +143,12 @@ export type CanvasInfo = { id: string; name: string; createdAt: number; viewport
 
 export const DEFAULT_CANVAS_NAME = "My Canvas";
 export const START_VIEW: Viewport = { x: 0, y: 0, zoom: 1 };
+/**
+ * Items without a place yet are stored like the ones of a canvas. That way backups, connected
+ * folders and media work for them too. The app never opens this canvas, but shows it as a panel.
+ */
+export const UNSORTED_ID = "unsorted";
+export const UNSORTED_CANVAS: CanvasInfo = { id: UNSORTED_ID, name: "Unsorted", createdAt: 8e15, viewport: START_VIEW };
 /** Id given to the only canvas of workspaces and backups from before there were several. */
 export const FIRST_CANVAS_ID = "main";
 
@@ -194,6 +200,9 @@ export const isMedia = (el: CanvasElement): el is MediaElement =>
 
 /** Items that are a file the user added. */
 export const isFile = (el: CanvasElement): el is MediaElement | AudioElement => isMedia(el) || el.type === "audio";
+
+/** Items that make sense on their own, without a canvas around them. */
+export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link"].includes(el.type);
 
 /** Items that need a stored file, which includes the pictures of links. */
 export const hasAsset = (

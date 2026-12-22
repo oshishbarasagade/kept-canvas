@@ -30,6 +30,8 @@ import {
   stopAnimation,
   toast,
   topZ,
+  toUnsorted,
+  updateUnsorted,
   useStore,
 } from "./store";
 import {
@@ -38,12 +40,15 @@ import {
   DEFAULT_CANVAS_NAME,
   type Asset,
   type AudioElement,
+  canKeep,
   type Changes,
   isFile,
   type MediaElement,
   textOf,
   type TrashRow,
   type Point,
+  UNSORTED_CANVAS,
+  UNSORTED_ID,
 } from "./types";
 
 const FULL = "Your browser’s storage is full. Delete some media, empty the trash and try again.";
@@ -97,10 +102,15 @@ function show(canvas: CanvasInfo, elements: CanvasElement[]) {
 
 /** Shows the workspace as it is in the database. */
 async function reload() {
-  const { canvas, canvases, elements, settings } = await loadWorkspace(db);
+  const { canvas, canvases, elements, unsorted, settings } = await loadWorkspace(db);
   const { currentCanvasId: _, ...rest } = settings;
   show(canvas, elements);
-  useStore.setState({ ready: true, canvases, settings: rest });
+  useStore.setState({
+    ready: true,
+    canvases,
+    settings: rest,
+    unsorted: Object.fromEntries(unsorted.map((el) => [el.id, fit(el)])),
+  });
 }
 
 export async function openWorkspace() {
@@ -108,6 +118,10 @@ export async function openWorkspace() {
   connectPersistence({
     elements: (changes, immediate) => saver.queue(changes, immediate),
     trash: (elements) => saver.queueTrash(elements),
+    unsorted(changes) {
+      saver.queueCanvas(UNSORTED_CANVAS, true);
+      saver.queue(changes);
+    },
     settings: (patch) => saver.queueSettings(patch),
     view(viewport) {
       const { canvases, canvasId } = getState();
@@ -218,6 +232,11 @@ async function restoreCanvas(canvas: CanvasInfo, elements: CanvasElement[]) {
 
 /** Opens the canvas an item is on and brings the item to the middle of the screen. */
 export async function goToElement(el: CanvasElement) {
+  if (el.canvasId === UNSORTED_ID) {
+    useStore.setState({ unsortedOpen: true });
+    requestAnimationFrame(() => document.getElementById(`unsorted-${el.id}`)?.focus());
+    return;
+  }
   if (!(await switchCanvas(el.canvasId))) return;
   const current = getState().elements[el.id];
   if (!current) return;
@@ -246,6 +265,13 @@ export async function loadTrash(): Promise<TrashRow[]> {
 
 /** Puts a deleted item back where it was, as an undoable step, and shows it. */
 export async function restoreFromTrash({ id, element }: TrashRow) {
+  if (element.canvasId === UNSORTED_ID) {
+    const back = (await db.elements.get(id)) ? { ...element, id: crypto.randomUUID() } : element;
+    updateUnsorted({ [back.id]: fit(back) });
+    await saver.flush();
+    if (back !== element) await saver.track(() => db.trash.delete(id));
+    return goToElement(back);
+  }
   const { canvases, canvasId } = getState();
   const home = canvases.some((c) => c.id === element.canvasId) ? element.canvasId : canvasId;
   if (!(await switchCanvas(home)) || !(await settle())) return;
@@ -293,11 +319,15 @@ async function warnIfNearlyFull() {
   toast("Storage is over 90% full. Export a backup and remove media you no longer need.");
 }
 
-/** Adds images and videos around a screen position. Each file is stored before it appears. */
-export async function addFiles(files: File[], at: Point = screenCenter()) {
+/**
+ * Adds images and videos around a screen position, or to the "Unsorted" panel.
+ * Each file is stored before it appears.
+ */
+export async function addFiles(files: File[], at: Point | "unsorted" = screenCenter()) {
   if (!files.length) return;
   const { canvasId } = getState();
-  const center = toWorld(at, getState().viewport);
+  const keep = at === "unsorted";
+  const center = keep ? { x: 0, y: 0 } : toWorld(at, getState().viewport);
   endEdit();
 
   await saver.track(async () => {
@@ -321,7 +351,8 @@ export async function addFiles(files: File[], at: Point = screenCenter()) {
           ? { ...place, type: "audio", name: name.replace(/\.[^.]+$/, ""), duration }
           : { ...place, type: kind, ...(animated && { animated }) };
       try {
-        await saveMedia(db, asset, element);
+        if (keep) await db.assets.put(asset);
+        else await saveMedia(db, asset, element);
         added.push(element);
       } catch (error) {
         errors.push(
@@ -334,7 +365,10 @@ export async function addFiles(files: File[], at: Point = screenCenter()) {
       }
     }
     // Large files take a moment. By now, another canvas may be open.
-    if (added.length && getState().canvasId === canvasId) {
+    if (keep) {
+      updateUnsorted(Object.fromEntries(toUnsorted(added).map((el) => [el.id, el])));
+      await saver.flush();
+    } else if (added.length && getState().canvasId === canvasId) {
       commit(Object.fromEntries(added.map((el) => [el.id, el])), { stored: true });
       select(added.map((el) => el.id));
     }
@@ -359,6 +393,11 @@ export async function changeCanvas(
   const isOpen = () => getState().canvasId === canvasId;
   const direct = (els: CanvasElement[]): Changes => Object.fromEntries(els.map((el) => [el.id, el]));
 
+  if (canvasId === UNSORTED_ID) {
+    if (assets.length) await saver.track(() => db.assets.bulkPut(assets));
+    updateUnsorted(direct(make(getState().unsorted).filter(canKeep)));
+    return saver.flush();
+  }
   if (isOpen() && !assets.length) {
     commit(direct(make(getState().elements)), { immediate: true });
     return saver.flush();
@@ -388,12 +427,13 @@ export async function exportBackup() {
   endEdit();
   // Exported from memory, so a backup still works while saving fails.
   await saver.flush();
-  const { elements, settings, canvasId } = getState();
-  const others = await db.elements.where("canvasId").notEqual(canvasId).toArray();
+  const { elements, settings, canvasId, unsorted } = getState();
+  const others = await db.elements.where("canvasId").noneOf([canvasId, UNSORTED_ID]).toArray();
+  const waiting = Object.values(unsorted);
   const { blob, skipped } = await createBackup(
     db,
-    [...Object.values(elements), ...others],
-    currentCanvases(),
+    [...Object.values(elements), ...others, ...waiting],
+    [...currentCanvases(), ...(waiting.length ? [UNSORTED_CANVAS] : [])],
     { ...settings, currentCanvasId: canvasId },
   );
   download(blob, backupFileName(settings.workspaceName));
@@ -492,7 +532,11 @@ export async function importBackup(backup: Backup, mode: RestoreMode) {
   await reload();
   const here = added.filter((el) => el.canvasId === getState().canvasId);
   if (here.length) reveal(here);
-  else if (added[0]) await switchCanvas(added[0].canvasId);
+  else {
+    const elsewhere = added.find((el) => el.canvasId !== UNSORTED_ID);
+    if (elsewhere) await switchCanvas(elsewhere.canvasId);
+    else if (added.length) useStore.setState({ unsortedOpen: true });
+  }
   void requestPersistence();
 
   const count = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;

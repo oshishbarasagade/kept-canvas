@@ -10,6 +10,7 @@ import {
   type Settings,
   type TrashRow,
   START_VIEW,
+  UNSORTED_ID,
   type Viewport,
 } from "./types";
 
@@ -74,7 +75,7 @@ export const newCanvas = (name: string): CanvasInfo => ({
 export async function loadWorkspace(database: WorkspaceDB) {
   const { elements, canvases, settings } = database;
   return database.transaction("rw", elements, canvases, settings, async () => {
-    const list = (await canvases.toArray()).sort((a, b) => a.createdAt - b.createdAt);
+    const list = (await canvases.where("id").notEqual(UNSORTED_ID).toArray()).sort((a, b) => a.createdAt - b.createdAt);
     if (!list.length) {
       list.push(newCanvas(DEFAULT_CANVAS_NAME));
       await canvases.bulkAdd(list);
@@ -88,6 +89,7 @@ export async function loadWorkspace(database: WorkspaceDB) {
       canvases: list,
       settings: loaded,
       elements: await loadElements(database, canvas.id),
+      unsorted: await loadElements(database, UNSORTED_ID),
     };
   });
 }

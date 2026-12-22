@@ -3,6 +3,7 @@ import { type Backup, readBackup, type RestoreMode } from "@/lib/backup";
 import { readFolder } from "@/lib/folder";
 import { adoptFolder } from "@/lib/folder-sync";
 import { type ImportSource, useStore } from "@/lib/store";
+import { UNSORTED_ID } from "@/lib/types";
 import { importBackup } from "@/lib/workspace";
 import { Dialog } from "./Dialog";
 
@@ -20,7 +21,8 @@ function describe({ elements, canvases, createdAt }: Backup) {
   const when = Number.isNaN(date.getTime())
     ? ""
     : ` from ${date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}`;
-  const where = canvases.length > 1 ? ` on ${canvases.length} canvases` : "";
+  const places = canvases.filter((c) => c.id !== UNSORTED_ID).length;
+  const where = places > 1 ? ` on ${places} canvases` : "";
   return `${contents || "No items"}${where}${when}.`;
 }
 
@@ -30,8 +32,9 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
   const [backup, setBackup] = useState<Backup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const waiting = useStore((s) => Object.keys(s.unsorted).length > 0);
   const canvasCount = useStore((s) => s.canvases.length);
-  const isEmpty = useStore((s) => s.canvases.length < 2 && !Object.keys(s.elements).length);
+  const isEmpty = useStore((s) => s.canvases.length < 2 && !Object.keys(s.elements).length && !Object.keys(s.unsorted).length);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,7 +90,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
             text={
               isEmpty
                 ? "Brings back all items, positions and names."
-                : `Removes your ${canvasCount > 1 ? `${canvasCount} canvases` : "current canvas"}. You can undo it right after.`
+                : `Removes your ${canvasCount > 1 ? `${canvasCount} canvases` : "current canvas"}${waiting ? " and what is in Unsorted" : ""}. You can undo it right after.`
             }
             disabled={importing}
             onClick={() => run("replace")}

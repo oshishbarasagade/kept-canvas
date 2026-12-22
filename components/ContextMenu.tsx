@@ -3,7 +3,8 @@ import { duplicateSelection, moveToLayer, selectAll, selectedElements, toggleLoc
 import { pasteFromMenu, runCopy } from "@/lib/clipboard";
 import { isApple } from "@/lib/platform";
 import { deleteSelection, getState, useStore, zoomToFit } from "@/lib/store";
-import type { Point } from "@/lib/types";
+import { canKeep, type Point } from "@/lib/types";
+import { keepForLater } from "@/lib/unsorted";
 import { saveFiles, saveLabel } from "@/lib/workspace";
 
 type Entry = { label: string; keys?: string; run: () => void; danger?: boolean } | "line";
@@ -42,6 +43,9 @@ function entriesFor(at: Point): Entry[] {
       : ([
           { label: "Bring to front", keys: "]", run: () => moveToLayer("front") },
           { label: "Send to back", keys: "[", run: () => moveToLayer("back") },
+          ...(els.some((el) => canKeep(el) && !el.locked)
+            ? [{ label: "Move to Unsorted", run: () => keepForLater(els) }]
+            : []),
           lock,
           "line",
           { label: "Delete", keys: "Del", run: deleteSelection, danger: true },

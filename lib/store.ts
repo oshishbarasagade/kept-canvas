@@ -23,6 +23,7 @@ import {
   type Size,
   type ShapeKind,
   START_VIEW,
+  UNSORTED_ID,
   type Viewport,
 } from "./types";
 
@@ -47,7 +48,13 @@ export type Toast = {
 };
 
 /** With `trash`, items that this step removes, in either direction, go to the trash. */
-export type HistoryEntry = { before: Changes; after: Changes; trash?: boolean };
+export type HistoryEntry = {
+  before: Changes;
+  after: Changes;
+  trash?: boolean;
+  /** What the step changes in the "Unsorted" panel. */
+  unsorted?: { before: Changes; after: Changes };
+};
 const HISTORY_LIMIT = 100;
 
 export type FolderState = {
@@ -68,6 +75,11 @@ type State = {
   /** The open canvas. `elements` holds only its items. */
   canvasId: string;
   elements: Record<string, CanvasElement>;
+  /** Items that wait in the side panel for a place on a canvas. */
+  unsorted: Record<string, CanvasElement>;
+  unsortedOpen: boolean;
+  /** Items being dragged would go to that panel if they were let go now. */
+  overUnsorted: boolean;
   selection: string[];
   /** Note or text being typed in. */
   editingId: string | null;
@@ -115,6 +127,9 @@ export const initialState: State = {
   canvases: [],
   canvasId: "",
   elements: {},
+  unsorted: {},
+  unsortedOpen: false,
+  overUnsorted: false,
   selection: [],
   editingId: null,
   soundId: null,
@@ -150,6 +165,7 @@ const set = useStore.setState;
 /** Connected at startup. Keeps the store free of database code. */
 type Persist = {
   elements: (changes: Changes, immediate: boolean) => void;
+  unsorted?: (changes: Changes) => void;
   /** Called right before items are removed that should be recoverable. */
   trash?: (elements: CanvasElement[]) => void;
   settings: (patch: Partial<Settings>) => void;
@@ -191,10 +207,39 @@ export function updateLive(direct: Changes) {
   persist.elements(changes, false);
 }
 
+/** Changes the "Unsorted" panel. This is saved together with the next change of the canvas. */
+export function updateUnsorted(changes: Changes) {
+  set((s) => {
+    const unsorted = { ...s.unsorted };
+    for (const id in changes) {
+      const el = changes[id];
+      if (el) unsorted[id] = el;
+      else delete unsorted[id];
+    }
+    return { unsorted };
+  });
+  persist.unsorted?.(changes);
+}
+
+/** Copies of `els` for the "Unsorted" panel, on top of what is there. */
+export function toUnsorted(els: CanvasElement[]): CanvasElement[] {
+  const there = Object.values(getState().unsorted);
+  let z = there.reduce((max, el) => Math.max(max, el.z), 0);
+  let y = there.reduce((min, el) => Math.min(min, el.y), 0);
+  return els.map((el) => {
+    // The panel ignores the position, but other programs show these items like a canvas.
+    y -= el.height + 24;
+    return { ...el, id: crypto.randomUUID(), canvasId: UNSORTED_ID, x: 0, y, z: ++z };
+  });
+}
+
+export const nameOfCanvas = (id: string) =>
+  id === UNSORTED_ID ? "Unsorted" : getState().canvases.find((c) => c.id === id)?.name;
+
 /** Records an undo step that leads from `before` to the current state. */
-export function recordHistory(before: Changes, trash = false) {
+export function recordHistory(before: Changes, trash = false, unsorted?: HistoryEntry["unsorted"]) {
   const { elements } = getState();
-  const entry: HistoryEntry = { before: {}, after: {}, ...(trash && { trash }) };
+  const entry: HistoryEntry = { before: {}, after: {}, ...(trash && { trash }), ...(unsorted && { unsorted }) };
   for (const id in before) {
     const now = elements[id] ?? null;
     if (sameElement(before[id], now)) continue;
@@ -219,16 +264,31 @@ export function amend(id: string, change: (el: CanvasElement) => CanvasElement) 
   set((s) => ({ past: steps(s.past), future: steps(s.future) }));
 }
 
-/** Applies a finished change as one undo step. `stored` skips saving for data already written. */
-export function commit(direct: Changes, { stored = false, immediate = false, trash = false } = {}) {
+type CommitOptions = {
+  /** Skips saving, for data already written. */
+  stored?: boolean;
+  immediate?: boolean;
+  trash?: boolean;
+  /** Changes of the "Unsorted" panel that belong to the same step. */
+  unsorted?: Changes;
+};
+
+/** Applies a finished change as one undo step. */
+export function commit(direct: Changes, { stored = false, immediate = false, trash = false, unsorted }: CommitOptions = {}) {
   const { elements } = getState();
   const changes = followChanges(elements, direct);
   const before: Changes = {};
   for (const id in changes) before[id] = elements[id] ?? null;
   if (trash) toTrash(changes);
+  const panel = unsorted && {
+    before: Object.fromEntries(Object.keys(unsorted).map((id) => [id, getState().unsorted[id] ?? null])),
+    after: unsorted,
+  };
+  // First, so that both changes are written in one transaction.
+  if (unsorted) updateUnsorted(unsorted);
   applyToStore(changes);
   if (!stored) persist.elements(changes, immediate);
-  recordHistory(before, trash);
+  recordHistory(before, trash, panel);
 }
 
 function toTrash(changes: Changes) {
@@ -237,9 +297,10 @@ function toTrash(changes: Changes) {
   if (removed.length) persist.trash?.(removed);
 }
 
-function updateNow(direct: Changes, trash = false) {
+function updateNow(direct: Changes, trash = false, unsorted?: Changes) {
   const changes = followChanges(getState().elements, direct);
   if (trash) toTrash(changes);
+  if (unsorted) updateUnsorted(unsorted);
   applyToStore(changes);
   persist.elements(changes, true);
 }
@@ -248,7 +309,7 @@ export function undo() {
   endEdit();
   const entry = getState().past.at(-1);
   if (!entry) return;
-  updateNow(entry.before, entry.trash);
+  updateNow(entry.before, entry.trash, entry.unsorted?.before);
   set((s) => ({ past: s.past.slice(0, -1), future: [...s.future, entry] }));
 }
 
@@ -256,7 +317,7 @@ export function redo() {
   endEdit();
   const entry = getState().future.at(-1);
   if (!entry) return;
-  updateNow(entry.after, entry.trash);
+  updateNow(entry.after, entry.trash, entry.unsorted?.after);
   set((s) => ({ past: [...s.past, entry], future: s.future.slice(0, -1) }));
 }
 

@@ -15,12 +15,12 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { setDialog, toast, useStore } from "@/lib/store";
+import { nameOfCanvas, setDialog, toast } from "@/lib/store";
 import { type CanvasElement, textOf, type TrashRow } from "@/lib/types";
 import { deleteFromTrash, loadTrash, restoreFromTrash } from "@/lib/workspace";
 import { Dialog } from "./Dialog";
 
-const KINDS: Record<CanvasElement["type"], [string, LucideIcon]> = {
+export const KINDS: Record<CanvasElement["type"], [string, LucideIcon]> = {
   note: ["Note", StickyNote],
   text: ["Text", Type],
   todo: ["To-do list", ListTodo],
@@ -57,7 +57,6 @@ export function TrashButton() {
 export function TrashDialog({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<TrashRow[] | null>(null);
   const [emptying, setEmptying] = useState(false);
-  const canvases = useStore((s) => s.canvases);
 
   useEffect(() => {
     loadTrash().then(setRows, () => {
@@ -114,7 +113,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
         {rows?.map((row) => {
           const { element, deletedAt } = row;
           const [kind, Icon] = KINDS[element.type];
-          const canvas = canvases.find((c) => c.id === element.canvasId)?.name;
+          const canvas = nameOfCanvas(element.canvasId);
           const name = textOf(element).trim().split("\n")[0] || kind;
           return (
             <li key={row.id} className="flex h-[52px] items-center gap-3 rounded-[10px] px-1">

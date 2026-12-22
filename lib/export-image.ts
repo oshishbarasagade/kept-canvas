@@ -48,9 +48,11 @@ async function videoFrame(id: string, blob: Blob): Promise<{ source: HTMLVideoEl
   return { source: video, done };
 }
 
+type LoadAsset = (id: string) => Promise<{ blob: Blob } | undefined>;
+
 /** Picture of a media item at the size it is needed, so large originals do not pile up. */
-async function picture(el: MediaElement, scale: number): Promise<ImageBitmap> {
-  const asset = await db.assets.get(el.assetId);
+async function picture(el: MediaElement, scale: number, load: LoadAsset): Promise<ImageBitmap> {
+  const asset = await load(el.assetId);
   if (!asset) throw new Error("Missing asset");
   const size: ImageBitmapOptions = {
     resizeWidth: Math.max(1, Math.round(el.width * scale)),
@@ -68,6 +70,20 @@ async function picture(el: MediaElement, scale: number): Promise<ImageBitmap> {
 
 /** Draws items into a PNG. Videos and animations appear as a still frame. */
 export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
+  const canvas = await renderCanvas(elements, (id) => db.assets.get(id));
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("The image is too large for this browser."))),
+      "image/png",
+    ),
+  );
+}
+
+export async function renderCanvas(
+  elements: CanvasElement[],
+  load: LoadAsset,
+  maxSide = MAX_SIDE,
+): Promise<HTMLCanvasElement> {
   const look = currentLook();
   // The title of a frame sits above its box.
   const content = boundsOf(
@@ -80,7 +96,7 @@ export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
   const height = content.height + PADDING * 2;
   const scale = Math.min(
     SCALE,
-    MAX_SIDE / Math.max(width, height),
+    maxSide / Math.max(width, height),
     Math.sqrt(MAX_PIXELS / (width * height)),
   );
 
@@ -96,7 +112,7 @@ export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
       const box = { x: el.x, y: el.y, width: el.width, height: el.height };
       if (isMedia(el)) {
         try {
-          const image = await picture(el, scale);
+          const image = await picture(el, scale, load);
           bitmaps.push(image);
           layer.add(new Konva.Image({ ...box, image, cornerRadius: RADIUS }));
         } catch {
@@ -114,13 +130,7 @@ export async function renderImage(elements: CanvasElement[]): Promise<Blob> {
       }
     }
     layer.draw();
-    const canvas = stage.toCanvas({ pixelRatio: scale });
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("The image is too large for this browser."))),
-        "image/png",
-      ),
-    );
+    return stage.toCanvas({ pixelRatio: scale });
   } finally {
     stage.destroy();
     for (const bitmap of bitmaps) bitmap.close();

@@ -247,7 +247,7 @@ export function parseElement(
   throw bad;
 }
 
-function parseSettings(raw: unknown): Settings {
+export function parseSettings(raw: unknown): Settings {
   const s = { ...DEFAULT_SETTINGS };
   if (!isObject(raw)) return s;
   if (typeof raw.workspaceName === "string") s.workspaceName = raw.workspaceName.slice(0, 60) || s.workspaceName;
@@ -264,14 +264,14 @@ function parseSettings(raw: unknown): Settings {
   return s;
 }
 
-const parseName = (v: unknown) => (typeof v === "string" && v.trim().slice(0, 60)) || DEFAULT_CANVAS_NAME;
+export const parseName = (v: unknown) => (typeof v === "string" && v.trim().slice(0, 60)) || DEFAULT_CANVAS_NAME;
 
-function parseViewport(v: unknown): Viewport {
+export function parseViewport(v: unknown): Viewport {
   if (!isObject(v) || !isNumber(v.x) || !isNumber(v.y) || !isPositive(v.zoom)) return START_VIEW;
   return { x: v.x, y: v.y, zoom: v.zoom };
 }
 
-function parseCanvases(raw: unknown): CanvasInfo[] {
+export function parseCanvases(raw: unknown): CanvasInfo[] {
   const list = Array.isArray(raw) ? raw : [];
   const canvases = list.flatMap((c): CanvasInfo[] =>
     isObject(c) && isId(c.id)

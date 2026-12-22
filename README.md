@@ -61,6 +61,31 @@ as a PNG.
 Images: JPG, PNG, WebP, GIF. Videos: MP4, WebM, and MOV where the browser supports the codec.
 Audio: MP3, WAV, M4A, OGG, FLAC.
 
+## Use it with Claude
+
+The MCP server in `mcp/` lets Claude read your canvases. It works with the files of a connected
+folder on your computer, also while Kept is closed, and never changes anything. What Claude reads
+is sent to Claude, like everything else in a chat.
+
+1. In Kept, open **Settings → Folder & Workspace → Connect a folder** (Chrome or Edge).
+2. Build the server: `npm install`, then `npm run build:mcp`.
+3. Add it to Claude:
+   - **Claude Desktop:** Settings → Extensions → Advanced settings → Install extension, choose
+     `mcp/dist/kept.mcpb`, then the same folder.
+   - **Claude Code:** `claude mcp add --scope user kept -- node "<this project>/mcp/dist/server/index.mjs" "<folder>"`
+
+| Tool | What Claude can do |
+| --- | --- |
+| `list_canvases` | See all canvases and what is on them |
+| `read_canvas` | Read notes, lists, links, files, frames and what arrows connect |
+| `find_items` | Search every canvas, or list all videos, links and so on |
+| `list_todos` | Collect open or finished tasks |
+| `view_canvas` | Look at a canvas or a frame as a picture |
+| `view_image`, `view_video` | Look at an image, or at still pictures from a video |
+
+Then ask, for example, “What is still open on my canvases?” or “Look at the video beach.mp4 in Kept.”
+Pictures are drawn by the installed Chrome or Edge in the background. Claude can’t hear sound.
+
 ## Your data
 
 - The workspace lives in this browser's IndexedDB. Clearing the site's data deletes it, so export a
@@ -93,6 +118,7 @@ Audio: MP3, WAV, M4A, OGG, FLAC.
 | `lib/create.ts`, `lib/connect.ts` | Drawing new items, arrows that stick |
 | `components/ElementNodes.tsx` | Canvas drawing (React-Konva) |
 | `components/LiveMedia.tsx` | Videos and animated images |
+| `mcp/` | MCP server: `workspace.ts` reads the folder, `browser.ts` and `page.ts` make pictures |
 | `scripts/` | Service worker generation and local server |
 
 Videos are real `<video>` elements below the canvas. The canvas cuts an opening where a video

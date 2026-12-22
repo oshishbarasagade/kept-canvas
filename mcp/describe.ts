@@ -1,0 +1,120 @@
+import { type CanvasElement, hasAsset, textOf } from "../lib/types";
+import { frameOf, nameOf, shortId, type Workspace } from "./workspace";
+
+/** Turns items into text that is easy to read for a language model. */
+
+export const formatSize = (bytes: number) =>
+  bytes < 1024 ** 2 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+
+export function formatTime(seconds: number) {
+  const tenths = Math.round(seconds * 10);
+  const s = tenths / 10;
+  const rest = (s % 60).toFixed(tenths % 10 ? 1 : 0);
+  return `${Math.floor(s / 60)}:${rest.padStart(tenths % 10 ? 4 : 2, "0")}`;
+}
+
+const indent = (text: string, by: string) => text.split("\n").map((line) => by + line).join("\n");
+
+const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-do list", draw: "drawing" };
+export const typeName = (type: CanvasElement["type"]) => TYPE_NAMES[type] ?? type;
+
+export const TYPES = [
+  "note", "text", "todo", "image", "video", "audio", "link", "frame", "shape", "arrow", "draw",
+] as const satisfies CanvasElement["type"][];
+
+/** "3 notes, 1 video" */
+export function countTypes(elements: CanvasElement[]) {
+  const counts = TYPES.flatMap((type) => {
+    const n = elements.filter((el) => el.type === type).length;
+    return n ? [`${n} ${typeName(type)}${n === 1 || type === "audio" ? "" : "s"}`] : [];
+  });
+  return counts.join(", ") || "empty";
+}
+
+function label(ws: Workspace, id: string | undefined) {
+  const el = id && ws.elements.find((e) => e.id === id);
+  if (!el) return "(nothing)";
+  const name = nameOf(ws, el);
+  return `${name ? `“${name}” ` : ""}(${typeName(el.type)} [${shortId(el.id)}])`;
+}
+
+export function describe(ws: Workspace, el: CanvasElement): string {
+  const head = `- ${typeName(el.type)} [${shortId(el.id)}]`;
+  const color = "color" in el && el.color ? ` (${el.color})` : "";
+  if (el.type === "note" || el.type === "text") {
+    if (!el.text.trim()) return `${head}${color}: (empty)`;
+    return el.text.includes("\n") ? `${head}${color}:\n${indent(el.text, "    ")}` : `${head}${color}: ${el.text}`;
+  }
+  if (el.type === "todo") {
+    const done = el.items.filter((item) => item.done).length;
+    const items = el.items.map((item) => `    [${item.done ? "x" : " "}] ${item.text}`).join("\n");
+    return `${head}${color}, ${done} of ${el.items.length} done:\n${items}`;
+  }
+  if (hasAsset(el)) {
+    const media = ws.media.get(el.assetId)!;
+    const facts = [
+      ...(el.type === "audio" ? (el.duration ? [formatTime(el.duration)] : []) : [`${media.width}×${media.height}`]),
+      formatSize(media.size),
+      ...("animated" in el && el.animated ? ["animated"] : []),
+    ];
+    const title = el.type === "audio" && el.name !== media.name.replace(/\.[^.]+$/, "") ? `“${el.name}”, ` : "";
+    return `${head}: ${title}${media.name} (${facts.join(", ")})\n    file: ${media.file}`;
+  }
+  if (el.type === "link") return `${head}: ${el.title ? `${el.title} – ` : ""}${el.url}`;
+  if (el.type === "frame") return `${head}: ${el.title || "(untitled)"}`;
+  if (el.type === "arrow") {
+    const word = el.head ? "→" : "—";
+    return `- ${el.head ? "arrow" : "line"} [${shortId(el.id)}]${color}: ${label(ws, el.startId)} ${word} ${label(ws, el.endId)}`;
+  }
+  return `${head}${color}${el.type === "shape" ? `: ${el.kind}` : ""}`;
+}
+
+/** Top to bottom, and left to right for items that start at about the same height. */
+export function readingOrder(elements: CanvasElement[]): CanvasElement[] {
+  const rest = [...elements].sort((a, b) => a.y - b.y || a.x - b.x);
+  const result: CanvasElement[] = [];
+  while (rest.length) {
+    const line = rest[0]!.y + Math.min(rest[0]!.height / 2, 80);
+    const end = rest.findIndex((el) => el.y > line);
+    result.push(...rest.splice(0, end === -1 ? rest.length : end).sort((a, b) => a.x - b.x));
+  }
+  return result;
+}
+
+/** Items in reading order, with the contents of frames below their frame. */
+export function outline(elements: CanvasElement[]): { el: CanvasElement; depth: number }[] {
+  const children = new Map<string, CanvasElement[]>();
+  for (const el of elements) {
+    // Arrows run between items, so they come last, as a list of connections.
+    const parent = el.type === "arrow" ? "arrows" : (frameOf(el, elements)?.id ?? "");
+    children.set(parent, [...(children.get(parent) ?? []), el]);
+  }
+  const walk = (parent: string, depth: number): { el: CanvasElement; depth: number }[] =>
+    readingOrder(children.get(parent) ?? []).flatMap((el) => [
+      { el, depth },
+      ...(el.type === "frame" ? walk(el.id, depth + 1) : []),
+    ]);
+  return [...walk("", 0), ...walk("arrows", 0)];
+}
+
+/** Long answers are cut between items, and say how to get the rest. */
+const MAX_CHARS = 30_000;
+
+export function page(blocks: string[], offset: number) {
+  let size = 0;
+  let end = offset;
+  while (end < blocks.length && (end === offset || size + blocks[end]!.length <= MAX_CHARS)) {
+    size += blocks[end]!.length + 1;
+    end++;
+  }
+  const more = blocks.length - end;
+  return blocks.slice(offset, end).join("\n") + (more > 0 ? `\n\n${more} more. Continue with offset ${end}.` : "");
+}
+
+export const indented = (text: string, depth: number) => (depth ? indent(text, "    ".repeat(depth)) : text);
+
+/** All words have to appear, in any order. */
+export function matches(ws: Workspace, el: CanvasElement, query: string) {
+  const text = `${textOf(el)} ${nameOf(ws, el)}`.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+}

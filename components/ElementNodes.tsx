@@ -2,8 +2,8 @@ import { type ComponentType, memo, useEffect, useState } from "react";
 import { Ellipse, Image as KonvaImage, Line, Path, Rect, Text } from "react-konva";
 import { db } from "@/lib/db";
 import { intersects, visibleWorld } from "@/lib/geometry";
-import { cover, iconPlace, linkPicture, paint, paintOver, type Shape } from "@/lib/paint";
-import { useStore } from "@/lib/store";
+import { cover, iconPlace, linkPicture, paint, paintLabels, paintOver, type Shape } from "@/lib/paint";
+import { nameOfCanvas, useStore } from "@/lib/store";
 import { fontStack, RADIUS, TILE, TILE_TEXT } from "@/lib/style";
 import { type CanvasElement, isMedia, type LinkElement, type MediaElement } from "@/lib/types";
 import { useLook } from "./useLook";
@@ -49,9 +49,15 @@ const ElementNode = memo(function ElementNode({ id }: { id: string }) {
   const near = useIsNear(id);
   const editing = useStore((s) => s.editingId === id);
   if (!el || !near) return null;
-  if (isMedia(el)) return isLive(el) ? <Opening el={el} /> : <ImageNode el={el} />;
-  return <Painted el={el} editing={editing} />;
+  return (
+    <>
+      {!isMedia(el) ? <Painted el={el} editing={editing} /> : isLive(el) ? <Opening el={el} /> : <ImageNode el={el} />}
+      {el.labels && <Labels el={el} />}
+    </>
+  );
 });
+
+const Labels = ({ el }: { el: CanvasElement }) => <Shapes list={paintLabels(el, useLook())} />;
 
 /**
  * Cuts a hole into the canvas through which the playing element below it is visible.
@@ -92,10 +98,12 @@ const KINDS = { Rect, Text, Line, Ellipse, Path } as const;
 function Painted({ el, editing }: { el: CanvasElement; editing: boolean }) {
   const look = useLook();
   const audio = useStore((s) => (s.audio?.id === el.id ? s.audio : undefined));
-  const shapes = paint(el, look, audio);
-  const shown = !editing ? shapes : el.type === "text"
+  // Cards of canvases are drawn again when their canvas gets another name.
+  useStore(() => el.type === "board" && nameOfCanvas(el.target));
+  const shapes = paint(editing && el.type === "arrow" ? { ...el, text: "" } : el, look, audio);
+  const shown = !editing || el.type === "arrow" ? shapes : el.type === "text"
       ? []
-      : el.type === "todo"
+      : el.type === "todo" || el.type === "table"
         ? shapes.filter((shape) => shape.kind !== "Text")
         : shapes.slice(0, 1);
   if (el.type !== "link") return <Shapes list={shown} />;

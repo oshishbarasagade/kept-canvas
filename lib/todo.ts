@@ -21,11 +21,11 @@ export function editTodo(items: TodoItem[], text: string, origin = items): TodoI
   const old = items.slice(before, items.length - after);
   // Enter splits a task. Its tick goes to the part that was ticked to begin with, which is
   // the second one if a new task was written in front of it.
-  const known = edited.findIndex((line) => origin.some((item) => item.done && item.text === line));
+  const known = edited.findIndex((line) => origin.some((item) => (item.done || item.due) && item.text === line));
   const heir = old.length === 1 && edited.length > 1 && known >= 0 ? known : 0;
   const changed = edited.map((line, i) => {
-    const done = old.length === 1 ? i === heir && old[0]!.done : !!old[i]?.done;
-    return { text: line, done: done && line.trim() !== "" };
+    const from = old.length === 1 ? (i === heir ? old[0] : undefined) : old[i];
+    return { text: line, done: !!from?.done && line.trim() !== "", ...(from?.due && { due: from.due }) };
   });
   return [...items.slice(0, before), ...changed, ...items.slice(items.length - after)];
 }

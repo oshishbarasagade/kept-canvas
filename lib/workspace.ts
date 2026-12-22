@@ -10,12 +10,13 @@ import {
 } from "./db";
 import { followChanges } from "./connect";
 import { AUDIO } from "./media";
-import { fit } from "./measure";
+import { BOARD, fit } from "./measure";
 import { centerOf, fitRect, layoutAround, toWorld } from "./geometry";
 import { EXTENSIONS, initialSize, MediaError, readMedia } from "./media";
 import { createSaver } from "./saver";
 import {
   animateViewport,
+  beginEdit,
   clearHistory,
   commit,
   connectPersistence,
@@ -29,6 +30,7 @@ import {
   select,
   stopAnimation,
   toast,
+  toolColor,
   topZ,
   toUnsorted,
   updateUnsorted,
@@ -44,6 +46,8 @@ import {
   type Changes,
   isFile,
   type MediaElement,
+  type NoteElement,
+  type NoteLink,
   textOf,
   type TrashRow,
   type Point,
@@ -160,22 +164,84 @@ export async function switchCanvas(id: string): Promise<boolean> {
   if (!target || turn !== switching) return false;
   const { canvasId, past, future } = getState();
   histories.set(canvasId, { past, future });
-  useStore.setState({ canvases });
+  useStore.setState({ canvases, trail: [] });
   show(target, elements);
   saver.queueSettings({ currentCanvasId: id }, true);
   return true;
 }
 
-export async function createCanvas() {
-  if (!(await settle())) return;
+/** A name that no canvas has yet. */
+export function freeName() {
   const names = new Set(getState().canvases.map((c) => c.name));
   let name = DEFAULT_CANVAS_NAME;
   for (let n = 2; names.has(name); n++) name = `${DEFAULT_CANVAS_NAME} ${n}`;
+  return name;
+}
+
+function addCanvas(name: string, delayed = false) {
   const canvas = newCanvas(name);
   dropStaleToasts();
   useStore.setState({ canvases: [...getState().canvases, canvas] });
-  saver.queueCanvas(canvas);
-  await switchCanvas(canvas.id);
+  saver.queueCanvas(canvas, delayed);
+  return canvas;
+}
+
+export async function createCanvas() {
+  if (!(await settle())) return;
+  await switchCanvas(addCanvas(freeName()).id);
+}
+
+/** Adds a card for a canvas, which is new unless `target` says otherwise. */
+export function addBoard(at: Point, name: string, target?: string) {
+  // The new canvas is saved together with its card.
+  const id = target ?? addCanvas(name || freeName(), true).id;
+  const { width, height } = BOARD;
+  const place = { x: at.x - width / 2, y: at.y - height / 2, width, height, z: topZ() + 1 };
+  const el: CanvasElement = { id: crypto.randomUUID(), canvasId: getState().canvasId, type: "board", ...place, target: id, ...toolColor("board") };
+  commit({ [el.id]: el }, { immediate: true });
+  select([el.id]);
+}
+
+/** Follows a card or a link to a canvas or to an item. The way back is remembered. */
+export async function visit({ canvasId, itemId }: Omit<NoteLink, "name">) {
+  const { canvasId: from, trail, canvases, elements, unsorted } = getState();
+  if (itemId) {
+    endEdit();
+    await saver.flush();
+    const el = elements[itemId] ?? unsorted[itemId] ?? (await db.elements.get(itemId));
+    if (!el) return void toast("This item is no longer there.");
+    await goToElement(el);
+  } else {
+    if (!canvases.some((c) => c.id === canvasId)) return void toast("This canvas was deleted.");
+    await switchCanvas(canvasId);
+  }
+  if (getState().canvasId !== from) useStore.setState({ trail: [...trail, from] });
+}
+
+/** Follows a [[Name]] in a note. Names typed by hand can be those of canvases. */
+export function followNoteLink(el: NoteElement, name: string) {
+  const known = el.links?.find((link) => link.name === name);
+  const canvas = getState().canvases.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+  if (known) void visit(known);
+  else if (canvas) void visit({ canvasId: canvas.id });
+  else toast(`There is no canvas “${name}”.`);
+}
+
+/** The canvas a "back" leads to. */
+export const cameFrom = ({ trail, canvases }: Pick<ReturnType<typeof getState>, "trail" | "canvases">) =>
+  canvases.find((c) => c.id === trail.findLast((id) => canvases.some((other) => other.id === id)));
+
+export async function goBack() {
+  const { trail } = getState();
+  const target = cameFrom(getState());
+  if (target && (await switchCanvas(target.id))) useStore.setState({ trail: trail.slice(0, trail.lastIndexOf(target.id)) });
+}
+
+/** Starts typing in an item, or opens the canvas behind a card. */
+export function openOrEdit(id: string) {
+  const el = getState().elements[id];
+  if (el?.type === "board") void visit({ canvasId: el.target });
+  else beginEdit(id);
 }
 
 export function renameCanvas(id: string, name: string) {
@@ -248,13 +314,13 @@ export async function goToElement(el: CanvasElement) {
   animateViewport({ zoom, x: screen.width / 2 - c.x * zoom, y: screen.height / 2 - c.y * zoom }, 280);
 }
 
-/** Notes and texts of all canvases. */
+/** Notes, texts and everything with a label, of all canvases. */
 export async function allTexts() {
   endEdit();
   await saver.flush();
   const others = await db.elements.where("canvasId").notEqual(getState().canvasId).toArray();
   return [...Object.values(getState().elements), ...others].filter(
-    (el) => textOf(el).trim() !== "",
+    (el) => textOf(el).trim() !== "" || !!el.labels,
   );
 }
 

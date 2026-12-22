@@ -1,17 +1,22 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { nameOfCanvas } from "@/lib/store";
-import { type CanvasElement, textOf } from "@/lib/types";
+import { wordsOf } from "@/lib/rich";
+import type { CanvasElement } from "@/lib/types";
 import { allTexts, goToElement } from "@/lib/workspace";
 import { Dialog } from "./Dialog";
+import { LabelPill, labelsOf } from "./ItemDialogs";
+import { KINDS } from "./TrashDialog";
 
 const MAX_RESULTS = 50;
-const plain = (el: CanvasElement) => textOf(el).replace(/\s+/g, " ").trim();
+const plain = (el: CanvasElement) => wordsOf(el).replace(/\s+/g, " ").trim();
+const searched = (el: CanvasElement) => [plain(el), ...(el.labels ?? []).map((l) => l.text)].join(" ").toLowerCase();
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
   const [texts, setTexts] = useState<CanvasElement[] | null>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [label, setLabel] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -23,9 +28,13 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   }, [active]);
 
   const needle = query.trim().toLowerCase();
-  const results = needle
-    ? (texts ?? []).filter((el) => plain(el).toLowerCase().includes(needle)).slice(0, MAX_RESULTS)
-    : [];
+  const labels = labelsOf(texts ?? []);
+  const results =
+    needle || label
+      ? (texts ?? [])
+          .filter((el) => searched(el).includes(needle) && (!label || el.labels?.some((l) => l.text === label)))
+          .slice(0, MAX_RESULTS)
+      : [];
 
   function open(el: CanvasElement | undefined) {
     if (!el) return;
@@ -64,7 +73,28 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           className="h-full min-w-0 flex-1 bg-transparent text-[calc(14px*var(--text))] outline-none select-text placeholder:text-faint"
         />
       </div>
-      {needle && texts && (
+      {labels.length > 0 && (
+        <div role="group" aria-label="Labels" className="flex max-h-[84px] flex-wrap gap-1.5 overflow-y-auto px-4 pt-1 pb-3">
+          {labels.map((l) => (
+            <button
+              key={l.text}
+              type="button"
+              aria-label={l.text}
+              aria-pressed={l.text === label}
+              // Typing goes on in the field.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setLabel(l.text === label ? null : l.text);
+                setActive(0);
+              }}
+              className={`flex rounded-full transition-opacity ${l.text === label ? "outline-2 outline-offset-1 outline-ink" : "opacity-65 hover:opacity-100"}`}
+            >
+              <LabelPill label={l} />
+            </button>
+          ))}
+        </div>
+      )}
+      {(needle || label) && texts && (
         <div
           ref={list}
           id="search-results"
@@ -86,7 +116,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                 i === active ? "bg-hover" : ""
               }`}
             >
-              <Snippet text={plain(el)} needle={needle} />
+              <Snippet text={plain(el) || KINDS[el.type][0]} needle={needle} />
+              {el.labels?.slice(0, 2).map((l) => <LabelPill key={l.text} label={l} />)}
               <span className="max-w-[35%] shrink-0 truncate text-[calc(11.5px*var(--text))] text-muted">
                 {nameOfCanvas(el.canvasId)}
               </span>
@@ -101,7 +132,9 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
 /** The part of the text around the match. */
 function Snippet({ text, needle }: { text: string; needle: string }) {
-  const at = Math.max(text.toLowerCase().indexOf(needle), 0);
+  const at = text.toLowerCase().indexOf(needle);
+  // Found by its label.
+  if (at < 0) return <span className="min-w-0 flex-1 truncate text-ink/75">{text.slice(0, 160)}</span>;
   const start = at > 24 ? text.lastIndexOf(" ", at - 12) + 1 : 0;
   return (
     <span className="min-w-0 flex-1 truncate text-ink/75">

@@ -9,6 +9,7 @@ import {
   zoomAt,
 } from "./geometry";
 import { followChanges } from "./connect";
+import { today } from "./dates";
 import type { SaveStatus } from "./saver";
 import {
   type Appearance,
@@ -28,13 +29,13 @@ import {
 } from "./types";
 
 export const TOOLS = [
-  "select", "note", "text", "todo", "image", "video", "audio",
-  "shape", "arrow", "draw", "frame", "link", "screenshot",
+  "select", "note", "text", "todo", "table", "image", "video", "audio",
+  "shape", "arrow", "draw", "frame", "board", "link", "screenshot",
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
 /** The variant each tool was last used with. */
-export type ToolOptions = { shape: ShapeKind; arrow: "arrow" | "line"; draw: "pencil" | "eraser" };
+export type ToolOptions = { shape: ShapeKind; arrow: "arrow" | "curve" | "line"; draw: "pencil" | "eraser" };
 /** Tools that draw lines, and the widths they offer. */
 export type LineTool = "shape" | "arrow" | "draw";
 export const LINE_WIDTHS = [2, 4, 8] as const;
@@ -95,6 +96,16 @@ type State = {
   /** The link being added or changed. */
   /** Where the menu of a right click is open. */
   menu: Point | null;
+  /** The canvas card being added. */
+  boarding: { at: Point } | null;
+  /** The to-do list whose dates are being set. */
+  datingId: string | null;
+  /** The part of a note that a link to another item goes into. */
+  pointing: { id: string; start: number; end: number } | null;
+  /** The canvases the user came through, for the way back. */
+  trail: string[];
+  /** The current day. */
+  today: string;
   linking: { id?: string; at: Point; field?: "title" | "caption" } | null;
   tool: Tool;
   options: ToolOptions;
@@ -104,7 +115,7 @@ type State = {
   widths: Partial<Record<LineTool, number>>;
   /** The link whose video is playing. */
   playerId: string | null;
-  dialog: "search" | "shortcuts" | "settings" | "trash" | null;
+  dialog: "search" | "shortcuts" | "settings" | "trash" | "labels" | null;
   importing: ImportSource | null;
   folder: FolderState | null;
   /** True while items are dragged or resized, or a selection box is drawn. */
@@ -139,6 +150,11 @@ export const initialState: State = {
   targetId: null,
   menu: null,
   linking: null,
+  boarding: null,
+  datingId: null,
+  pointing: null,
+  trail: [],
+  today: today(),
   tool: "select",
   options: { shape: "rect", arrow: "arrow", draw: "pencil" },
   colors: {},
@@ -229,7 +245,8 @@ export function toUnsorted(els: CanvasElement[]): CanvasElement[] {
   return els.map((el) => {
     // The panel ignores the position, but other programs show these items like a canvas.
     y -= el.height + 24;
-    return { ...el, id: crypto.randomUUID(), canvasId: UNSORTED_ID, x: 0, y, z: ++z };
+    const { group: _, ...single } = el;
+    return { ...single, id: crypto.randomUUID(), canvasId: UNSORTED_ID, x: 0, y, z: ++z };
   });
 }
 
@@ -365,7 +382,7 @@ export function beginEdit(id: string) {
   const el = getState().elements[id];
   if (el?.locked) return;
   if (el?.type === "link") return set({ linking: { id, at: el } });
-  if (el?.type !== "note" && el?.type !== "text" && el?.type !== "frame" && el?.type !== "todo") return;
+  if (!el || !["note", "text", "frame", "todo", "table", "arrow"].includes(el.type)) return;
   editOrigin = el;
   set({ editingId: id, selection: [id], tool: "select" });
 }

@@ -2,12 +2,14 @@ import {
   AudioLines,
   Frame,
   Image,
+  LayoutDashboard,
   Link,
   ListTodo,
   type LucideIcon,
   MoveUpRight,
   Pencil,
   Square,
+  Table,
   StickyNote,
   Trash2,
   Type,
@@ -16,7 +18,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { nameOfCanvas, setDialog, toast } from "@/lib/store";
-import { type CanvasElement, textOf, type TrashRow } from "@/lib/types";
+import { wordsOf } from "@/lib/rich";
+import type { CanvasElement, TrashRow } from "@/lib/types";
 import { deleteFromTrash, loadTrash, restoreFromTrash } from "@/lib/workspace";
 import { Dialog } from "./Dialog";
 
@@ -32,6 +35,8 @@ export const KINDS: Record<CanvasElement["type"], [string, LucideIcon]> = {
   draw: ["Drawing", Pencil],
   frame: ["Frame", Frame],
   link: ["Link", Link],
+  table: ["Table", Table],
+  board: ["Canvas", LayoutDashboard],
 };
 
 const when = (time: number) =>
@@ -114,7 +119,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
           const { element, deletedAt } = row;
           const [kind, Icon] = KINDS[element.type];
           const canvas = nameOfCanvas(element.canvasId);
-          const name = textOf(element).trim().split("\n")[0] || kind;
+          const name = (element.type === "board" && nameOfCanvas(element.target)) || wordsOf(element).trim().split("\n")[0] || kind;
           return (
             <li key={row.id} className="flex h-[52px] items-center gap-3 rounded-[10px] px-1">
               <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-well text-muted">

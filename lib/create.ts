@@ -132,7 +132,7 @@ export function beginCreation(tool: DrawingTool, start: Point): Creation {
     const z = all().reduce((min: number, el: CanvasElement) => Math.min(min, el.z), 1) - 1;
     return createBox({ ...base, z, type: "frame", title: "Frame", ...toolColor(tool) }, start, { width: 480, height: 320 });
   }
-  if (tool === "arrow") return createArrow({ ...base, type: "arrow", head: options.arrow === "arrow", ...toolColor(tool), ...lineWidth(tool) }, start);
+  if (tool === "arrow") return createArrow({ ...base, type: "arrow", head: options.arrow !== "line", ...(options.arrow === "curve" && { bend: 0.25 }), ...toolColor(tool), ...lineWidth(tool) }, start);
   if (options.draw === "eraser") return createEraser(start);
   const { id, z } = base;
   return createDrawing({ id, canvasId, z, type: "draw", stroke: screenSize(toolWidth(tool) * 1.5), ...toolColor(tool) }, start);

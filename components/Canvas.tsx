@@ -5,15 +5,14 @@ import { openLink } from "@/lib/actions";
 import { seekAudio, toggleAudio } from "@/lib/audio";
 import { forgetCopied, onCopyEvent, pasteFrom } from "@/lib/clipboard";
 import { beginCreation, type Creation, isDrawingTool } from "@/lib/create";
-import { withContents } from "@/lib/frames";
+import { withContents, withGroups } from "@/lib/frames";
 import { boundsOf, contains, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
 import { hitTest } from "@/lib/hit";
 import { isTextField } from "@/lib/platform";
-import { fit, fitText, NOTE, TEXT, TODO } from "@/lib/measure";
-import { audioHit, linkHit, todoHit } from "@/lib/paint";
+import { fit, fitText, NOTE, TABLE, TEXT, TODO } from "@/lib/measure";
+import { audioHit, dueHit, linkHit, noteHit, todoHit } from "@/lib/paint";
 import { moveElement } from "@/lib/resize";
 import {
-  beginEdit,
   commit,
   createAndEdit,
   endEdit,
@@ -28,7 +27,7 @@ import {
 } from "@/lib/store";
 import { type CanvasElement, canKeep, type Point, type Rect, type Viewport } from "@/lib/types";
 import { isOverPanel, keepForLater } from "@/lib/unsorted";
-import { addFiles } from "@/lib/workspace";
+import { addFiles, followNoteLink, openOrEdit } from "@/lib/workspace";
 import { ElementNodes } from "./ElementNodes";
 import { LiveMediaLayer, VideoControls } from "./LiveMedia";
 import { LinkPlayer } from "./LinkPlayer";
@@ -41,13 +40,16 @@ const SNAP_DISTANCE = 6;
 /** How close to a thin line a click still counts, on screen. */
 const REACH = { mouse: 6, touch: 14 };
 
+type PlaceTool = "note" | "text" | "todo" | "link" | "table" | "board";
+const PLACE_TOOLS: string[] = ["note", "text", "todo", "link", "table", "board"] satisfies PlaceTool[];
+
 type Gesture =
   | { kind: "pan"; start: Point; viewport: Viewport }
   | { kind: "press"; start: Point; hit: CanvasElement; wasSelected: boolean }
   | { kind: "move"; start: Point; before: CanvasElement[]; els: CanvasElement[]; others: Rect[] }
   | { kind: "create"; creation: Creation }
   | { kind: "box"; start: Point; before: string[] }
-  | { kind: "place"; tool: "note" | "text" | "todo" | "link" }
+  | { kind: "place"; tool: PlaceTool }
   | { kind: "pinch"; distance: number; center: Point; viewport: Viewport };
 
 const isUi = (target: EventTarget) => (target as HTMLElement).closest("[data-ui]") !== null;
@@ -65,8 +67,13 @@ function cardAction(el: CanvasElement, p: Point): (() => void) | null {
     if (part === "play") return () => useStore.setState({ playerId: el.id });
     return part && (() => void openLink(el.url));
   }
+  if (el.type === "note") {
+    const name = noteHit(el, p);
+    return name === null ? null : () => followNoteLink(el, name);
+  }
   if (el.type === "todo") {
     if (el.locked) return null;
+    if (dueHit(el, p)) return () => useStore.setState({ datingId: el.id });
     const index = todoHit(el, p);
     if (index < 0) return null;
     const items = el.items.map((item, i) => (i === index ? { ...item, done: !item.done } : item));
@@ -89,7 +96,8 @@ function loosen(el: CanvasElement, moving: Set<string>): CanvasElement {
   };
 }
 
-function place(tool: "note" | "text" | "todo" | "link", at: Point) {
+function place(tool: PlaceTool, at: Point) {
+  if (tool === "board") return useStore.setState({ boarding: { at }, tool: "select" });
   if (tool === "link") return useStore.setState({ linking: { at }, tool: "select" });
   const id = crypto.randomUUID();
   const z = topZ() + 1;
@@ -97,6 +105,11 @@ function place(tool: "note" | "text" | "todo" | "link", at: Point) {
   if (tool === "todo") {
     const items = [{ text: "", done: false }];
     const el = fit({ id, canvasId, type: "todo", ...at, width: TODO.width, height: 0, z, items, ...toolColor(tool) });
+    return createAndEdit({ ...el, x: at.x - el.width / 2, y: at.y - el.height / 2 });
+  }
+  if (tool === "table") {
+    const cells = Array.from({ length: 3 }, () => ["", "", ""]);
+    const el = fit({ id, canvasId, type: "table", ...at, width: TABLE.width, height: 0, z, cells, ...toolColor(tool) });
     return createAndEdit({ ...el, x: at.x - el.width / 2, y: at.y - el.height / 2 });
   }
   if (tool === "note") {
@@ -323,7 +336,7 @@ export function Canvas() {
     const touched = Object.values(elements).filter((el) => !el.locked && intersects(el, area)).map((el) => el.id);
     setBox(rect);
     useStore.setState({ moving: true });
-    select([...new Set([...g.before, ...touched])]);
+    select(withGroups([...new Set([...g.before, ...touched])], elements));
   }
 
   function onPointerDown(event: ReactPointerEvent) {
@@ -347,8 +360,8 @@ export function Canvas() {
       useStore.setState({ moving: true });
       return;
     }
-    if (current === "note" || current === "text" || current === "todo" || current === "link") {
-      gesture.current = { kind: "place", tool: current };
+    if (PLACE_TOOLS.includes(current)) {
+      gesture.current = { kind: "place", tool: current as PlaceTool };
       return;
     }
     const hit = hitAt(p, event.pointerType === "touch");
@@ -361,9 +374,10 @@ export function Canvas() {
     }
     const wasSelected = selection.includes(hit.id);
     if (event.shiftKey) {
-      select(wasSelected ? selection.filter((id) => id !== hit.id) : [...selection, hit.id]);
+      const whole = withGroups([hit.id], getState().elements);
+      select(wasSelected ? selection.filter((id) => !whole.includes(id)) : [...new Set([...selection, ...whole])]);
     } else if (!wasSelected) {
-      select([hit.id]);
+      select(withGroups([hit.id], getState().elements));
     }
     gesture.current = { kind: "press", start: p, hit, wasSelected };
   }
@@ -485,8 +499,8 @@ export function Canvas() {
       const doubled = lastTap.current.id === id && now - lastTap.current.time < 400;
       lastTap.current = { id, time: now };
       const tappedAgain = event.pointerType === "touch" && g.wasSelected;
-      if (doubled || tappedAgain) beginEdit(id);
-      if (getState().editingId !== id) select([id]);
+      if (doubled || tappedAgain) openOrEdit(id);
+      if (getState().editingId !== id) select(withGroups([id], elements));
     }
     finishGesture(!completed);
   }
@@ -501,7 +515,7 @@ export function Canvas() {
     lastPointer.current = p;
     const hit = hitAt(p, false);
     if (!hit) select([]);
-    else if (!getState().selection.includes(hit.id)) select([hit.id]);
+    else if (!getState().selection.includes(hit.id)) select(withGroups([hit.id], getState().elements));
     useStore.setState({ menu: p, tool: "select" });
   }
 
@@ -513,7 +527,7 @@ export function Canvas() {
         ? "cursor-text"
         : erasing
           ? "cursor-cell"
-          : tool === "note" || tool === "todo" || tool === "link" || isDrawingTool(tool)
+          : PLACE_TOOLS.includes(tool) || isDrawingTool(tool)
             ? "cursor-crosshair"
             : overButton
               ? "cursor-pointer"

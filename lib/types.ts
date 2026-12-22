@@ -13,6 +13,9 @@ type ElementBase = Rect & {
   locked?: true;
   /** From 0 to 1. Left out when nothing shows through. */
   opacity?: number;
+  /** Items with the same group are selected and moved together. */
+  group?: string;
+  labels?: Label[];
 };
 
 export const NOTE_COLORS = ["paper", "sand", "rose", "sage", "sky", "graphite"] as const;
@@ -22,9 +25,17 @@ export type Color = NoteColor | `#${string}`;
 export const isColor = (v: unknown): v is Color =>
   NOTE_COLORS.includes(v as NoteColor) || (typeof v === "string" && /^#[\da-f]{6}$/i.test(v));
 
+/** A tag below an item, by which it can be found. */
+export type Label = { text: string; color: NoteColor };
+
+/** Where a [[Name]] in a note leads to: a canvas, or one item on it. */
+export type NoteLink = { name: string; canvasId: string; itemId?: string };
+
 export type NoteElement = ElementBase & {
   type: "note";
+  /** Can contain **bold**, "# " for headings, "- " for lists and [[links]]. */
   text: string;
+  links?: NoteLink[];
   /** Left out for the standard paper colour. */
   color?: Color;
 };
@@ -71,6 +82,9 @@ export type ArrowElement = ElementBase & {
   end: Point;
   startId?: string;
   endId?: string;
+  /** How far the middle is off the straight line, as a share of the length. */
+  bend?: number;
+  text?: string;
   /** A plain line has no head. */
   head: boolean;
   stroke?: number;
@@ -86,8 +100,18 @@ export type DrawElement = ElementBase & {
 };
 
 export type FrameElement = ElementBase & { type: "frame"; title: string; color?: Color; fill?: number };
-export type TodoItem = { text: string; done: boolean };
+export type TodoItem = {
+  text: string;
+  done: boolean;
+  /** A day such as "2027-01-31". */
+  due?: string;
+};
 export type TodoElement = ElementBase & { type: "todo"; items: TodoItem[]; color?: Color };
+
+/** A small table. All rows have the same number of cells, and the first one is the heading. */
+export type TableElement = ElementBase & { type: "table"; cells: string[][]; color?: Color };
+/** A card that opens another canvas. */
+export type BoardElement = ElementBase & { type: "board"; target: string; color?: Color };
 
 /** What a website says about itself. */
 export type LinkPreview = {
@@ -122,7 +146,9 @@ export type CanvasElement =
   | DrawElement
   | FrameElement
   | LinkElement
-  | TodoElement;
+  | TodoElement
+  | TableElement
+  | BoardElement;
 
 export type AssetKind = "image" | "video" | "audio";
 
@@ -202,7 +228,7 @@ export const isMedia = (el: CanvasElement): el is MediaElement =>
 export const isFile = (el: CanvasElement): el is MediaElement | AudioElement => isMedia(el) || el.type === "audio";
 
 /** Items that make sense on their own, without a canvas around them. */
-export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link"].includes(el.type);
+export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link", "table", "board"].includes(el.type);
 
 /** Items that need a stored file, which includes the pictures of links. */
 export const hasAsset = (
@@ -213,7 +239,7 @@ export const hasAsset = (
 /** An item deleted by the user, which can still be brought back. */
 export type TrashRow = { id: string; deletedAt: number; element: CanvasElement };
 
-export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio"] as const;
+export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio", "table", "board"] as const;
 export type ColoredType = (typeof COLORED)[number];
 export type ColoredElement = Extract<CanvasElement, { type: ColoredType }>;
 export const isColored = (el: CanvasElement): el is ColoredElement => COLORED.includes(el.type as ColoredType);
@@ -223,6 +249,8 @@ export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame") return el.title;
+  if (el.type === "table") return el.cells.map((row) => row.join("\t")).join("\n");
+  if (el.type === "arrow") return el.text ?? "";
   if (el.type === "link") return [el.title || el.preview?.title, el.caption, el.url].filter(Boolean).join(" ");
   return el.type === "audio" ? el.name : "";
 }

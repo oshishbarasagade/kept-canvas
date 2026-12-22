@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { duplicateSelection, moveToLayer, selectAll, selectedElements, toggleLock } from "@/lib/actions";
+import { group, ungroup } from "@/lib/arrange";
 import { withContents } from "@/lib/frames";
 import { isTextField } from "@/lib/platform";
 import { moveElement } from "@/lib/resize";
 import {
-  beginEdit,
   commit,
   deleteSelection,
   endEdit,
@@ -18,7 +18,7 @@ import {
   zoomStep,
   zoomToFit,
 } from "@/lib/store";
-import { saveFiles } from "@/lib/workspace";
+import { openOrEdit, saveFiles } from "@/lib/workspace";
 import { TOOL_KEYS } from "./Toolbar";
 
 const ARROWS: Record<string, [number, number]> = {
@@ -64,6 +64,7 @@ export function useShortcuts() {
         else if (key === "y") run(redo);
         else if (key === "a") run(selectAll);
         else if (key === "l" && event.shiftKey) run(toggleLock);
+        else if (key === "g") run(event.shiftKey ? ungroup : group);
         else if (key === "d") run(duplicateSelection);
         // Never the browser's own dialog: it would save an empty page.
         else if (key === "s") run(() => void saveFiles(selectedElements()));
@@ -89,7 +90,7 @@ export function useShortcuts() {
         setTool("select");
         select([]);
       } else if (onCanvas && key === "enter" && selection.length === 1) {
-        run(() => beginEdit(selection[0]!));
+        run(() => openOrEdit(selection[0]!));
       } else if (onCanvas && arrow && selection.length) {
         run(() => nudge(arrow, event.shiftKey ? 10 : 1));
       }

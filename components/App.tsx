@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { startAppearance } from "@/lib/appearance";
+import { today } from "@/lib/dates";
 import { startFolderSync } from "@/lib/folder-sync";
 import { getState, setDialog, toast, useStore } from "@/lib/store";
 import { acquireTabLock } from "@/lib/tab-lock";
@@ -9,6 +10,7 @@ import { openWorkspace, releaseWorkspace, saver } from "@/lib/workspace";
 import { Canvas } from "./Canvas";
 import { ContextMenu } from "./ContextMenu";
 import { ImportDialog } from "./ImportDialog";
+import { BoardDialog, DatesDialog, LabelsDialog, PointDialog } from "./ItemDialogs";
 import { LinkDialog } from "./LinkDialog";
 import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
@@ -140,8 +142,21 @@ function Workspace() {
   useShortcuts();
   const dialog = useStore((s) => s.dialog);
   const linking = useStore((s) => s.linking !== null);
+  const boarding = useStore((s) => s.boarding !== null);
+  const pointing = useStore((s) => s.pointing !== null);
+  const dating = useStore((s) => s.datingId !== null);
   const importing = useStore((s) => s.importing);
   useEffect(startFolderSync, []);
+  // At midnight, other tasks are due.
+  useEffect(() => {
+    const check = () => getState().today !== today() && useStore.setState({ today: today() });
+    const timer = setInterval(check, 30_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
   const canvasId = useStore((s) => s.canvasId);
   useEffect(() => void loadMissingPreviews(canvasId), [canvasId]);
   const title = useStore((s) => s.canvases.find((c) => c.id === s.canvasId)?.name);
@@ -167,6 +182,10 @@ function Workspace() {
         />
       )}
       {linking && <LinkDialog />}
+      {boarding && <BoardDialog />}
+      {pointing && <PointDialog />}
+      {dating && <DatesDialog />}
+      {dialog === "labels" && <LabelsDialog onClose={() => setDialog(null)} />}
       <ContextMenu />
       {dialog === "trash" && <TrashDialog onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}

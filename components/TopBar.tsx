@@ -1,8 +1,8 @@
-import { Download, Image, Redo2, Search, Settings, Share, Undo2, Upload } from "lucide-react";
+import { ArrowLeft, Download, Image, Redo2, Search, Settings, Share, Undo2, Upload } from "lucide-react";
 import { useState } from "react";
 import { isApple } from "@/lib/platform";
 import { redo, setDialog, toast, undo, useStore } from "@/lib/store";
-import { exportBackup, exportImage, retrySave } from "@/lib/workspace";
+import { cameFrom, exportBackup, exportImage, goBack, retrySave } from "@/lib/workspace";
 import { pickBackup } from "./pickMedia";
 import { Popover, TipBelow } from "./Popover";
 import { WorkspaceMenu } from "./WorkspaceMenu";
@@ -11,7 +11,8 @@ export function TopBar() {
   const needsHelp = useStore((s) => !!s.folder && !["synced", "syncing"].includes(s.folder.status));
   return (
     <header className="fixed inset-x-0 top-0 z-30 flex h-[calc(var(--bar)+env(safe-area-inset-top))] items-center gap-2 border-b max-[480px]:gap-0 border-line bg-bar pt-[env(safe-area-inset-top)] pr-2 pl-2">
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-center">
+        <BackButton />
         <WorkspaceMenu />
       </div>
       <SaveIndicator />
@@ -41,6 +42,23 @@ export function TopBar() {
         </button>
       </div>
     </header>
+  );
+}
+
+/** Leads out of a canvas that was opened from another one. */
+function BackButton() {
+  const target = useStore(cameFrom);
+  if (!target) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Back to ${target.name}`}
+      onClick={() => void goBack()}
+      className="mr-1 flex h-[var(--row)] max-w-[30vw] shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-muted transition-colors hover:bg-hover hover:text-ink"
+    >
+      <ArrowLeft size={15} strokeWidth={1.8} className="shrink-0" />
+      <span className="truncate max-[480px]:hidden">{target.name}</span>
+    </button>
   );
 }
 

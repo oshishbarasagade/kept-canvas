@@ -32,14 +32,21 @@ in `npm run dev`, links stay plain.
 | Pan | Scroll, hold Space and drag, or drag with the middle mouse button. One finger on touch screens |
 | Zoom | Ctrl/⌘ + scroll, pinch, or Ctrl/⌘ + `+` / `-` / `0` |
 | Add files | Drop or paste them, or press `I` image, `M` video, `U` audio |
-| Write | `N` note, `T` text, `K` to-do list. In a list, every line is a task |
+| Write | `N` note, `T` text, `K` to-do list, `G` table. In a list, every line is a task |
 | Draw | `R` shape, `A` arrow or line, `D` pencil or eraser, `F` frame |
+| Canvas inside a canvas | `B` adds a card. Double-click opens its canvas, the arrow in the bar leads back |
 | Link, screenshot | `L`, `S`. A pasted web address also becomes a link |
 | Edit text | Double-click, or Enter. On touch screens, tap a selected note |
 | Select several | Drag a box on empty canvas, Shift + click, or Ctrl/⌘ + A. Shift adds to the selection |
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
 | Save an image, video or audio file | Ctrl/⌘ + S, or right-click |
 | Colour, line width, fill, opacity | **Colour** in the panel of the selected item. The last circle opens a picker for any colour |
+| Bold, headings, lists, links in a note | The bar above the note while you write. It adds `**bold**`, `# `, `- ` and `[[links]]`, which show as formatting when you are done |
+| Dates for tasks | **Dates** in the panel of a to-do list. Today and late ones stand out |
+| Labels | **Labels** in the panel. The search finds and filters by them |
+| Align, same spaces, tidy up | Select several items, then use the panel. Right-click on empty canvas tidies up all photos |
+| Group, ungroup | Ctrl/⌘ + G, Ctrl/⌘ + Shift + G |
+| Bend an arrow, write on it | Drag its middle, double-click it |
 | Lock or unlock | Ctrl/⌘ + Shift + L, or **Lock** in the panel |
 | Move without snapping | Hold Ctrl/⌘ while dragging |
 | Bring to front, send to back | `]` and `[` |
@@ -58,6 +65,9 @@ arrow on top, Escape or a click on empty canvas brings the tools back.
 Links show the title, text and picture of their website. **Preview** and **Link info** in the panel hide
 either part, **Rename** and **Caption** add your own words. YouTube and Vimeo videos play inside the
 card, once you click them.
+
+In a table, Tab and Enter move on and add rows. Cells copied from a spreadsheet can be pasted. Deleting
+the card of a canvas keeps the canvas, which stays in the list.
 
 Arrows that start or end on an item stick to it. Frames take everything along whose middle is inside.
 Shift draws even shapes and straight angles. Screenshots need a browser on a computer.

@@ -1,6 +1,14 @@
 import { centerOf, contains } from "./geometry";
 import type { CanvasElement } from "./types";
 
+/** Adds everything that is in a group with one of `ids`. */
+export function withGroups(ids: string[], elements: Record<string, CanvasElement>): string[] {
+  const groups = new Set(ids.flatMap((id) => elements[id]?.group ?? []));
+  if (!groups.size) return ids;
+  const members = Object.values(elements).filter((el) => el.group && groups.has(el.group) && !el.locked);
+  return [...new Set([...ids, ...members.map((el) => el.id)])];
+}
+
 /**
  * Adds the contents of frames. An item belongs to a frame while its middle is inside,
  * so there is nothing to assign: items join and leave by being moved.

@@ -1,4 +1,4 @@
-import { type CanvasElement, isFile, textOf } from "../lib/types";
+import { type CanvasElement, isFile, textOf, type TodoItem } from "../lib/types";
 import { frameOf, nameOf, shortId, type Workspace } from "./workspace";
 
 /** Turns items into text that is easy to read for a language model. */
@@ -15,11 +15,11 @@ export function formatTime(seconds: number) {
 
 const indent = (text: string, by: string) => text.split("\n").map((line) => by + line).join("\n");
 
-const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-do list", draw: "drawing" };
+const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-do list", draw: "drawing", board: "canvas card" };
 export const typeName = (type: CanvasElement["type"]) => TYPE_NAMES[type] ?? type;
 
 export const TYPES = [
-  "note", "text", "todo", "image", "video", "audio", "link", "frame", "shape", "arrow", "draw",
+  "note", "text", "todo", "image", "video", "audio", "link", "frame", "table", "board", "shape", "arrow", "draw",
 ] as const satisfies CanvasElement["type"][];
 
 /** "3 notes, 1 video" */
@@ -31,6 +31,9 @@ export function countTypes(elements: CanvasElement[]) {
   return counts.join(", ") || "empty";
 }
 
+export const taskLine = (item: TodoItem) =>
+  `[${item.done ? "x" : " "}] ${item.text}${item.due ? ` (due ${item.due})` : ""}`;
+
 function label(ws: Workspace, id: string | undefined) {
   const el = id && ws.elements.find((e) => e.id === id);
   if (!el) return "(nothing)";
@@ -39,7 +42,7 @@ function label(ws: Workspace, id: string | undefined) {
 }
 
 export function describe(ws: Workspace, el: CanvasElement): string {
-  const lock = el.locked ? ", locked" : "";
+  const lock = (el.locked ? ", locked" : "") + (el.labels ? `, labels: ${el.labels.map((l) => l.text).join(", ")}` : "");
   const head = `- ${typeName(el.type)} [${shortId(el.id)}]${lock}`;
   const color = "color" in el && el.color ? ` (${el.color})` : "";
   if (el.type === "note" || el.type === "text") {
@@ -48,7 +51,7 @@ export function describe(ws: Workspace, el: CanvasElement): string {
   }
   if (el.type === "todo") {
     const done = el.items.filter((item) => item.done).length;
-    const items = el.items.map((item) => `    [${item.done ? "x" : " "}] ${item.text}`).join("\n");
+    const items = el.items.map((item) => `    ${taskLine(item)}`).join("\n");
     return `${head}${color}, ${done} of ${el.items.length} done:\n${items}`;
   }
   if (isFile(el)) {
@@ -66,10 +69,15 @@ export function describe(ws: Workspace, el: CanvasElement): string {
     const about = [el.caption, el.preview?.description].filter(Boolean).join("\n    ");
     return `${head}: ${title ? `${title} – ` : ""}${el.url}${about ? `\n    ${about}` : ""}`;
   }
+  if (el.type === "table") return `${head}${color}:\n${el.cells.map((row) => `    | ${row.join(" | ").replace(/\n/g, " ")} |`).join("\n")}`;
+  if (el.type === "board") {
+    const canvas = ws.canvases.find((c) => c.id === el.target);
+    return `${head}${color}: ${canvas ? `opens the canvas “${canvas.name}” [${shortId(canvas.id)}]` : "its canvas was deleted"}`;
+  }
   if (el.type === "frame") return `${head}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "arrow") {
     const word = el.head ? "→" : "—";
-    return `- ${el.head ? "arrow" : "line"} [${shortId(el.id)}]${lock}${color}: ${label(ws, el.startId)} ${word} ${label(ws, el.endId)}`;
+    return `- ${el.head ? "arrow" : "line"} [${shortId(el.id)}]${lock}${color}: ${label(ws, el.startId)} ${word} ${label(ws, el.endId)}${el.text ? ` “${el.text}”` : ""}`;
   }
   return `${head}${color}${el.type === "shape" ? `: ${el.kind}` : ""}`;
 }
@@ -120,6 +128,6 @@ export const indented = (text: string, depth: number) => (depth ? indent(text, "
 
 /** All words have to appear, in any order. */
 export function matches(ws: Workspace, el: CanvasElement, query: string) {
-  const text = `${textOf(el)} ${nameOf(ws, el)}`.toLowerCase();
+  const text = `${textOf(el)} ${nameOf(ws, el)} ${(el.labels ?? []).map((l) => l.text).join(" ")}`.toLowerCase();
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }

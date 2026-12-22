@@ -1,8 +1,28 @@
 import type Konva from "konva";
 import { FRAME_TITLE } from "./hit";
-import { LINE_HEIGHT, LINK, linkLayout, linkTitle, NOTE, TODO, todoRows, todoTextWidth } from "./measure";
-import { cardOf, FILL, fillOf, frameOf, type Look, lineColor, paperOf, RADIUS } from "./style";
-import type { AudioElement, CanvasElement, LinkElement, Point, TodoElement } from "./types";
+import { controlOf } from "./connect";
+import { describeDay } from "./dates";
+import {
+  ARROW_TEXT,
+  arrowLabel,
+  DUE_WIDTH,
+  LABEL,
+  labelPlaces,
+  layoutNote,
+  LINE_HEIGHT,
+  LINK,
+  linkLayout,
+  linkTitle,
+  NOTE,
+  TABLE,
+  tableRows,
+  TODO,
+  todoRows,
+  todoTextWidth,
+} from "./measure";
+import { nameOfCanvas } from "./store";
+import { cardOf, FILL, fillOf, frameOf, type Look, lineColor, PAPER, paperOf, RADIUS } from "./style";
+import type { AudioElement, CanvasElement, LinkElement, NoteElement, Point, TodoElement } from "./types";
 import { playerOf } from "./url";
 
 export type Shape =
@@ -38,6 +58,23 @@ export function todoHit(el: TodoElement, p: Point): number {
   if (p.x < el.x || p.x > el.x + TODO.padding + TODO.box - 4) return -1;
   const y = p.y - el.y;
   return todoRows(el).findIndex((row, i) => y >= row.top && y < row.top + row.height && el.items[i]!.text);
+}
+
+/** The date at `p`. */
+export function dueHit(el: TodoElement, p: Point): boolean {
+  if (p.x < el.x + el.width - TODO.padding - DUE_WIDTH + 6 || p.x > el.x + el.width - 4) return false;
+  const y = p.y - el.y;
+  return todoRows(el).some((row, i) => !!el.items[i]!.due && y >= row.top && y < row.top + row.height);
+}
+
+/** Name of the [[link]] at `p` in a note. */
+export function noteHit(el: NoteElement, p: Point): string | null {
+  const x = p.x - el.x - NOTE.padding;
+  const y = p.y - el.y - NOTE.padding;
+  const at = layoutNote(el)?.pieces.find(
+    (piece) => piece.link && x >= piece.x && x <= piece.x + piece.width && y >= piece.y && y <= piece.y + piece.height,
+  );
+  return at?.link ?? null;
 }
 
 const BADGE = 27;
@@ -111,6 +148,21 @@ function arrowHead(from: Point, to: Point, size: number): number[] {
   return [...wing(0.5), to.x, to.y, ...wing(-0.5)];
 }
 
+const BOARD_ICON = "M-7 -7 H-1 V1 H-7 Z M2 -7 H7 V-2 H2 Z M2 1 H7 V7 H2 Z M-7 4 H-1 V7 H-7 Z";
+
+/** The tags below an item. */
+export function paintLabels(el: CanvasElement, look: Look): Shape[] {
+  if (!el.labels) return [];
+  return labelPlaces(el).flatMap(({ text, ...box }, i): Shape[] => {
+    const { fill, ink } = PAPER[el.labels![i]!.color];
+    return [
+      { kind: "Rect", ...box, cornerRadius: LABEL.height / 2, fill, stroke: look.cardLine, strokeWidth: 1 },
+      { kind: "Text", ...box, y: box.y + 1, align: "center", verticalAlign: "middle", wrap: "none", text, fill: ink,
+        fontFamily: look.font, fontSize: LABEL.size, fontStyle: "600" },
+    ];
+  });
+}
+
 /** The shapes an item consists of. The screen and the image export both draw these. */
 export function paint(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
   const shapes = shapesOf(el, look, audio);
@@ -134,6 +186,28 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
   switch (el.type) {
     case "note": {
       const paper = paperOf(el, look);
+      const layout = layoutNote(el);
+      if (layout) {
+        const x = el.x + NOTE.padding;
+        const y = el.y + NOTE.padding;
+        return [
+          { kind: "Rect", ...box, cornerRadius: RADIUS, fill: paper.fill, stroke: paper.line, strokeWidth: 1 },
+          ...layout.bullets.map((at): Shape => ({ kind: "Ellipse", x: x + at.x, y: y + at.y, radiusX: 2.3, radiusY: 2.3, fill: paper.ink })),
+          ...layout.pieces.map((piece): Shape => ({
+            kind: "Text",
+            ...text,
+            x: x + piece.x,
+            y: y + piece.y,
+            // Pieces of a line are measured already and must not wrap again.
+            width: piece.width + 1,
+            text: piece.text,
+            fill: paper.ink,
+            fontSize: piece.size,
+            fontStyle: piece.bold ? "600" : "normal",
+            textDecoration: piece.link ? "underline" : "",
+          })),
+        ];
+      }
       return [
         { kind: "Rect", ...box, cornerRadius: RADIUS, fill: paper.fill, stroke: paper.line, strokeWidth: 1 },
         {
@@ -156,7 +230,9 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
       return [
         { kind: "Rect", ...box, cornerRadius: RADIUS, fill: paper.fill, stroke: paper.line, strokeWidth: 1 },
         ...todoRows(el).flatMap((row, i): Shape[] => {
-          const { text: task, done } = el.items[i]!;
+          const { text: task, done, due } = el.items[i]!;
+          const day = due ? describeDay(due, look.today) : null;
+          const urgent = !done && !!day && day.state !== "later";
           const x = el.x + TODO.padding;
           const y = el.y + row.top + (firstLine - size) / 2;
           const faded = !task || done;
@@ -198,8 +274,84 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
               opacity: faded ? 0.45 : 1,
               textDecoration: done ? "line-through" : "",
             },
+            ...(day
+              ? [
+                  {
+                    kind: "Rect",
+                    x: el.x + el.width - TODO.padding - DUE_WIDTH + 8,
+                    y: el.y + row.top + (firstLine - 20) / 2,
+                    width: DUE_WIDTH - 8,
+                    height: 20,
+                    cornerRadius: 10,
+                    // Today stands out most. What is late only has a red outline.
+                    fill: urgent ? (day.state === "today" ? "#d9553b" : undefined) : `${paper.ink}14`,
+                    stroke: urgent ? "#d9553b" : undefined,
+                    strokeWidth: 1.3,
+                    opacity: done ? 0.5 : 1,
+                  } as Shape,
+                  {
+                    kind: "Text",
+                    ...oneLine,
+                    x: el.x + el.width - TODO.padding - DUE_WIDTH + 10,
+                    y: el.y + row.top + (firstLine - 20) / 2 + 1,
+                    width: DUE_WIDTH - 12,
+                    height: 20,
+                    align: "center",
+                    verticalAlign: "middle",
+                    text: day.text,
+                    fill: urgent && day.state === "today" ? "#ffffff" : paper.ink,
+                    fontSize: 11.5,
+                    fontStyle: urgent ? "600" : "normal",
+                    opacity: done ? 0.5 : 1,
+                  } as Shape,
+                ]
+              : []),
           ];
         }),
+      ];
+    }
+    case "table": {
+      const paper = paperOf(el, look);
+      const rows = tableRows(el);
+      const column = el.width / el.cells[0]!.length;
+      const line = { fill: paper.ink, opacity: 0.14 };
+      return [
+        { kind: "Rect", ...box, cornerRadius: RADIUS, fill: paper.fill, stroke: paper.line, strokeWidth: 1 },
+        { kind: "Rect", ...box, height: rows[0]!.height, cornerRadius: [RADIUS, RADIUS, 0, 0], fill: paper.ink, opacity: 0.06 },
+        ...rows.slice(1).map((row): Shape => ({ kind: "Rect", x: el.x, y: el.y + row.top - 0.5, width: el.width, height: 1, ...line })),
+        ...el.cells[0]!.slice(1).map((_, i): Shape => ({ kind: "Rect", x: el.x + column * (i + 1) - 0.5, y: el.y, width: 1, height: el.height, ...line })),
+        ...rows.flatMap((row, i) =>
+          el.cells[i]!.flatMap((cell, k): Shape[] =>
+            cell
+              ? [
+                  {
+                    kind: "Text",
+                    ...text,
+                    x: el.x + column * k + TABLE.x,
+                    y: el.y + row.top + TABLE.y,
+                    width: Math.max(column - TABLE.x * 2, 1),
+                    text: cell,
+                    fill: paper.ink,
+                    fontSize: look.noteSize,
+                    fontStyle: i ? "normal" : "600",
+                  },
+                ]
+              : [],
+          ),
+        ),
+      ];
+    }
+    case "board": {
+      const colors = cardOf(el, look);
+      const name = nameOfCanvas(el.target);
+      const middle = el.y + el.height / 2;
+      const words = { ...oneLine, x: el.x + 66, width: Math.max(el.width - 66 - 16, 10) };
+      return [
+        card(colors),
+        { kind: "Rect", x: el.x + 14, y: middle - 20, width: 40, height: 40, cornerRadius: 10, fill: colors.title, opacity: 0.16 },
+        { kind: "Path", x: el.x + 34, y: middle, data: BOARD_ICON, stroke: colors.title, strokeWidth: 1.6, lineJoin: "round" },
+        { kind: "Text", ...words, y: middle - 20, text: name ?? "Deleted canvas", fill: name ? colors.ink : colors.muted, fontSize: 15, fontStyle: "600" },
+        { kind: "Text", ...words, y: middle + 3, text: name ? "Double-click to open" : "No longer there", fill: colors.muted, fontSize: 12 },
       ];
     }
     case "text":
@@ -235,10 +387,22 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
         lineCap: "round",
         lineJoin: "round",
       } as const;
-      const line: Shape = { kind: "Line", points: [el.start.x, el.start.y, el.end.x, el.end.y], ...style };
-      if (!el.head) return [line];
+      const side = controlOf(el);
+      const { start, end } = el;
+      const third = (p: Point, q: Point) => [p.x + ((q.x - p.x) * 2) / 3, p.y + ((q.y - p.y) * 2) / 3];
+      const line: Shape = side
+        ? { kind: "Line", bezier: true, points: [start.x, start.y, ...third(start, side), ...third(end, side), end.x, end.y], ...style }
+        : { kind: "Line", points: [start.x, start.y, end.x, end.y], ...style };
+      const place = arrowLabel(el);
+      const words: Shape[] = place
+        ? [
+            { kind: "Rect", ...place, cornerRadius: 6, fill: look.background },
+            { kind: "Text", ...text, ...place, y: place.y + 3, height: undefined, align: "center", wrap: "none", text: el.text, fill: style.stroke, fontSize: ARROW_TEXT },
+          ]
+        : [];
+      if (!el.head) return [line, ...words];
       const size = Math.min(9 + width * 2, Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) / 2);
-      return [line, { kind: "Line", points: arrowHead(el.start, el.end, size), ...style }];
+      return [line, { kind: "Line", points: arrowHead(side ?? el.start, el.end, size), ...style }, ...words];
     }
     case "draw":
       return [

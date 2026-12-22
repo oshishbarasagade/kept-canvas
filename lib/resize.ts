@@ -9,7 +9,7 @@ type Way = "free" | "ratio" | "width";
 /** How a single item can be resized. Cards only get wider, pictures keep their shape. */
 export function resizeWay(el: CanvasElement): Way {
   if (el.type === "note" || el.type === "shape" || el.type === "frame") return "free";
-  return ["audio", "link", "todo"].includes(el.type) ? "width" : "ratio";
+  return ["audio", "link", "todo", "table", "board"].includes(el.type) ? "width" : "ratio";
 }
 
 /** Cards need room for their controls. */

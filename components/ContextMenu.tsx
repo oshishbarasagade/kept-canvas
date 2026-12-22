@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { duplicateSelection, moveToLayer, selectAll, selectedElements, toggleLock, unlockAll } from "@/lib/actions";
+import { canTidyPhotos, group, isGroup, tidyPhotos, tidyUp, ungroup } from "@/lib/arrange";
 import { pasteFromMenu, runCopy } from "@/lib/clipboard";
 import { isApple } from "@/lib/platform";
-import { deleteSelection, getState, useStore, zoomToFit } from "@/lib/store";
+import { deleteSelection, getState, setDialog, useStore, zoomToFit } from "@/lib/store";
 import { canKeep, type Point } from "@/lib/types";
 import { keepForLater } from "@/lib/unsorted";
 import { saveFiles, saveLabel } from "@/lib/workspace";
@@ -21,12 +22,14 @@ function entriesFor(at: Point): Entry[] {
       "line",
       { label: "Select all", keys: mod("A"), run: selectAll },
       { label: "Fit to screen", keys: "Shift 1", run: zoomToFit },
+      ...(canTidyPhotos() ? [{ label: "Tidy up all photos", run: tidyPhotos }] : []),
       ...(Object.values(getState().elements).some((el) => el.locked)
         ? [{ label: "Unlock all", run: unlockAll }]
         : []),
     ];
   }
   const save = saveLabel(els);
+  const several = els.filter((el) => !el.locked).length > 1;
   const locked = els.every((el) => el.locked);
   const lock: Entry = { label: locked ? "Unlock" : "Lock", keys: isApple ? "⇧⌘L" : "Ctrl Shift L", run: toggleLock };
   return [
@@ -43,6 +46,15 @@ function entriesFor(at: Point): Entry[] {
       : ([
           { label: "Bring to front", keys: "]", run: () => moveToLayer("front") },
           { label: "Send to back", keys: "[", run: () => moveToLayer("back") },
+          ...(several
+            ? [
+                { label: "Tidy up", run: tidyUp },
+                isGroup(els)
+                  ? { label: "Ungroup", keys: isApple ? "⇧⌘G" : "Ctrl Shift G", run: ungroup }
+                  : { label: "Group", keys: mod("G"), run: group },
+              ]
+            : []),
+          { label: "Labels", run: () => setDialog("labels") },
           ...(els.some((el) => canKeep(el) && !el.locked)
             ? [{ label: "Move to Unsorted", run: () => keepForLater(els) }]
             : []),

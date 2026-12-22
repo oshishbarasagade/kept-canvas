@@ -17,9 +17,17 @@ test("the toolbar has all tools", async ({ page }) => {
     .getByRole("button")
     .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
   expect(names).toEqual([
-    "Select", "Add note", "Add text", "To-do list", "Add image", "Add video", "Add audio",
-    "Shape", "Arrow", "Draw", "Frame", "Add link", "Screenshot",
+    "Select", "Add note", "Add text", "To-do list", "Table", "Add image", "Add video", "Add audio",
+    "Shape", "Arrow", "Draw", "Frame", "Add canvas", "Add link", "Screenshot",
   ]);
+  // Neither the full nor the shortened toolbar reaches the trash below it.
+  for (const height of [800, 760, 640]) {
+    await page.setViewportSize({ width: 1280, height });
+    const bar = (await page.getByRole("toolbar", { name: "Tools" }).boundingBox())!;
+    const trash = (await page.getByRole("button", { name: "Trash" }).boundingBox())!;
+    expect(bar.y).toBeGreaterThan(44);
+    expect(bar.y + bar.height).toBeLessThan(trash.y);
+  }
 });
 
 test("low windows move tools into a menu, where they still work", async ({ page }) => {

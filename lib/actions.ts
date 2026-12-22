@@ -1,12 +1,13 @@
 import { parseElement } from "./backup";
 import { db } from "./db";
+import { withEnds } from "./connect";
 import { boundsOf } from "./geometry";
 import { withContents } from "./frames";
 import { fit, fitNote, LINK, NOTE } from "./measure";
 import { moveElement } from "./resize";
 import { loadPreview } from "./preview";
 import { commit, getState, recordHistory, select, toolColor, topZ, updateLive } from "./store";
-import { type CanvasElement, type Changes, type LinkElement, type Point } from "./types";
+import { type CanvasElement, type Changes, type Label, type LinkElement, type NoteLink, type Point } from "./types";
 import { parseUrl } from "./url";
 
 const byLayer = (a: CanvasElement, b: CanvasElement) => a.z - b.z;
@@ -52,10 +53,14 @@ function addCopies(els: CanvasElement[], offset: Point) {
   const { canvasId } = getState();
   const base = topZ();
   const ids = new Map(els.map((el) => [el.id, crypto.randomUUID() as string]));
+  const groups = new Map(els.flatMap((el) => (el.group ? [[el.group, crypto.randomUUID() as string]] : [])));
   const copies = [...els].sort(byLayer).map(({ locked: _, ...rest }, i) => {
     // A copy is there to be moved, so it is never locked.
     const el = rest as CanvasElement;
-    const copy = { ...moveElement(el, offset.x, offset.y), id: ids.get(el.id)!, canvasId, z: base + i + 1 };
+    const copy = { ...moveElement(el, offset.x, offset.y), id: ids.get(el.id)!, canvasId, z: base + i + 1,
+      // Copies are a group of their own.
+      ...(el.group && { group: groups.get(el.group)! }),
+    };
     if (copy.type !== "arrow") return copy;
     // Copied arrows hold on to the copies, not to the originals.
     const { startId, endId, ...loose } = copy;
@@ -144,6 +149,55 @@ export function changeLink(id: string, url: string, title: string, caption: stri
   const { preview: _, assetId: __, ...plain } = el;
   commit({ [id]: fit({ ...plain, url, title, caption }) });
   if (getState().settings.linkPreviews) void loadPreview(id);
+}
+
+/** Bends a straight arrow, or makes a bent one straight. */
+export function toggleBend(id: string) {
+  const el = getState().elements[id];
+  if (el?.type !== "arrow" || el.locked) return;
+  const { bend, ...straight } = el;
+  const next = bend ? straight : { ...el, bend: 0.25 };
+  commit({ [id]: withEnds(next, next.start, next.end) });
+}
+
+/** Adds a label to the selected items, or takes it away if all have it. */
+export function toggleLabel(label: Label) {
+  const els = unlocked(selectedElements());
+  const has = (el: CanvasElement) => !!el.labels?.some((l) => l.text === label.text);
+  const remove = els.every(has);
+  commit(
+    toChanges(
+      els.map((el) => {
+        const { labels = [], ...rest } = el;
+        const others = labels.filter((l) => l.text !== label.text);
+        const next = remove ? others : [...others, label];
+        return (next.length ? { ...rest, labels: next } : rest) as CanvasElement;
+      }),
+    ),
+  );
+}
+
+export function setDue(id: string, index: number, due: string) {
+  const el = getState().elements[id];
+  if (el?.type !== "todo" || el.locked) return;
+  const items = el.items.map(({ due: old, ...item }, i) => {
+    const day = i === index ? due : old;
+    return day ? { ...item, due: day } : item;
+  });
+  commit({ [id]: fit({ ...el, items }) });
+}
+
+/** Writes [[Name]] into a note, which then leads to `target`. */
+export function linkNote({ id, start, end }: { id: string; start: number; end: number }, wanted: string, target: Omit<NoteLink, "name">) {
+  const el = getState().elements[id];
+  if (el?.type !== "note") return;
+  const base = wanted.replace(/[[\]\s]+/g, " ").trim().slice(0, 40).trim() || "Item";
+  const links = (el.links ?? []).filter((link) => el.text.includes(`[[${link.name}]]`));
+  const same = links.find((link) => link.canvasId === target.canvasId && link.itemId === target.itemId);
+  let name = same?.name ?? base;
+  for (let n = 2; !same && links.some((link) => link.name === name); n++) name = `${base} ${n}`;
+  const text = `${el.text.slice(0, start)}[[${name}]]${el.text.slice(end)}`;
+  commit({ [id]: fit({ ...el, text, links: same ? links : [...links, { name, ...target }] }) });
 }
 
 /** Shows or hides the picture of a link, or its text. One of both always stays. */

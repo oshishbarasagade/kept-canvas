@@ -1,4 +1,4 @@
-import { centerOf, contains } from "./geometry";
+import { boundsOf, centerOf, contains } from "./geometry";
 import type { ArrowElement, CanvasElement, Changes, Point, Rect } from "./types";
 
 /** Space between the tip of an arrow and the item it points at. */
@@ -22,17 +22,40 @@ function leave(box: Rect, to: Point): Point {
   return scale >= 1 ? c : { x: c.x + dx * scale, y: c.y + dy * scale };
 }
 
-/** The box of an arrow follows from its ends. */
+/** The point that pulls a bent arrow to the side. Of straight ones, null. */
+export function controlOf({ start, end, bend }: Pick<ArrowElement, "start" | "end" | "bend">): Point | null {
+  if (!bend) return null;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  // The curve only goes half the way to its control point.
+  return { x: (start.x + end.x) / 2 - dy * bend * 2, y: (start.y + end.y) / 2 + dx * bend * 2 };
+}
+
+/** Where the arrow is after a part of its way, from 0 to 1. */
+export function pointAt(arrow: Pick<ArrowElement, "start" | "end" | "bend">, t: number): Point {
+  const { start, end } = arrow;
+  const c = controlOf(arrow) ?? { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const mix = (a: number, b: number, d: number) => a * (1 - t) ** 2 + 2 * b * t * (1 - t) + d * t ** 2;
+  return { x: mix(start.x, c.x, end.x), y: mix(start.y, c.y, end.y) };
+}
+
+/** The arrow as short straight pieces. */
+export const pathOf = (arrow: Pick<ArrowElement, "start" | "end" | "bend">): Point[] =>
+  arrow.bend ? Array.from({ length: 25 }, (_, i) => pointAt(arrow, i / 24)) : [arrow.start, arrow.end];
+
+/** The bend that brings the middle of the arrow as close to `p` as possible. */
+export function bendTo({ start, end }: Pick<ArrowElement, "start" | "end">, p: Point): number {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = dx * dx + dy * dy || 1;
+  const off = ((p.y - (start.y + end.y) / 2) * dx - (p.x - (start.x + end.x) / 2) * dy) / length;
+  return Math.max(-3, Math.min(3, off));
+}
+
+/** The box of an arrow follows from its ends and its bend. */
 export function withEnds(arrow: ArrowElement, start: Point, end: Point): ArrowElement {
-  return {
-    ...arrow,
-    start,
-    end,
-    x: Math.min(start.x, end.x),
-    y: Math.min(start.y, end.y),
-    width: Math.max(Math.abs(end.x - start.x), 1),
-    height: Math.max(Math.abs(end.y - start.y), 1),
-  };
+  const box = boundsOf(pathOf({ start, end, bend: arrow.bend }).map((p) => ({ ...p, width: 0, height: 0 })))!;
+  return { ...arrow, start, end, ...box, width: Math.max(box.width, 1), height: Math.max(box.height, 1) };
 }
 
 type Lookup = (id: string) => CanvasElement | null | undefined;
@@ -45,7 +68,8 @@ export function attach(arrow: ArrowElement, find: Lookup): ArrowElement {
   const next: ArrowElement = { ...loose, ...(from && { startId }), ...(to && { endId }) };
   const start = from ? centerOf(from) : arrow.start;
   const end = to ? centerOf(to) : arrow.end;
-  return withEnds(next, from ? leave(from, end) : start, to ? leave(to, start) : end);
+  const side = controlOf({ start, end, bend: arrow.bend });
+  return withEnds(next, from ? leave(from, side ?? end) : start, to ? leave(to, side ?? start) : end);
 }
 
 /** Adds the arrows that have to follow when `changes` are applied to `elements`. */

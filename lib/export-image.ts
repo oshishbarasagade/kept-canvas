@@ -2,8 +2,8 @@ import Konva from "konva";
 import { db } from "./db";
 import { boundsOf } from "./geometry";
 import { FRAME_TITLE } from "./hit";
-import { currentLook } from "./measure";
-import { cover, iconPlace, linkPicture, paint, paintOver, type Shape } from "./paint";
+import { arrowLabel, currentLook, labelPlaces } from "./measure";
+import { cover, iconPlace, linkPicture, paint, paintLabels, paintOver, type Shape } from "./paint";
 import { paperOf, RADIUS, TILE } from "./style";
 import { type CanvasElement, isMedia, type LinkElement, type MediaElement } from "./types";
 
@@ -106,9 +106,11 @@ export async function renderCanvas(
   const look = currentLook();
   // The title of a frame sits above its box.
   const content = boundsOf(
-    elements.map((el) =>
+    elements.flatMap((el) => [
       el.type === "frame" ? { ...el, y: el.y - FRAME_TITLE, height: el.height + FRAME_TITLE } : el,
-    ),
+      ...labelPlaces(el),
+      ...(el.type === "arrow" ? [arrowLabel(el) ?? el] : []),
+    ]),
   );
   if (!content) throw new Error("There is nothing to export yet.");
   const width = content.width + PADDING * 2;
@@ -129,6 +131,10 @@ export async function renderCanvas(
 
     for (const el of [...elements].sort((a, b) => a.z - b.z)) {
       const box = { x: el.x, y: el.y, width: el.width, height: el.height };
+      const draw = (shapes: Shape[]) => {
+        for (const { kind, ...config } of shapes) layer.add(new Konva[kind](config as never) as Konva.Shape);
+      };
+      draw(paintLabels(el, look));
       if (isMedia(el)) {
         try {
           const image = await picture(el, scale, load);
@@ -143,9 +149,6 @@ export async function renderCanvas(
           layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: paperOf(el, look).fill }));
           continue;
         }
-        const draw = (shapes: Shape[]) => {
-          for (const { kind, ...config } of shapes) layer.add(new Konva[kind](config as never) as Konva.Shape);
-        };
         draw(paint(el, look));
         if (el.type === "link") {
           for (const image of await linkImages(el, load)) {

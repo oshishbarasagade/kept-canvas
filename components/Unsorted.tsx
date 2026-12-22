@@ -1,9 +1,10 @@
 import { AudioLines, Globe, Inbox, Paperclip, Play, SquareArrowOutUpLeft, Trash2, X } from "lucide-react";
 import { type PointerEvent, useRef, useState } from "react";
 import { formatTime } from "@/lib/paint";
-import { useStore } from "@/lib/store";
+import { wordsOf } from "@/lib/rich";
+import { nameOfCanvas, useStore } from "@/lib/store";
 import { cardOf, paperOf } from "@/lib/style";
-import { type CanvasElement, type Point, textOf } from "@/lib/types";
+import type { CanvasElement, Point } from "@/lib/types";
 import { addUnsortedText, deleteUnsorted, isOverPanel, placeUnsorted } from "@/lib/unsorted";
 import { hostOf } from "@/lib/url";
 import { useAssetUrl } from "./LiveMedia";
@@ -141,7 +142,7 @@ type ItemProps = {
 
 function Item({ el, hidden, onDrag }: ItemProps) {
   const press = useRef<{ start: Point; grip: Point; dragging: boolean } | null>(null);
-  const name = textOf(el).trim().split("\n")[0] || KINDS[el.type][0];
+  const name = (el.type === "board" && nameOfCanvas(el.target)) || wordsOf(el).trim().split("\n")[0] || KINDS[el.type][0];
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -244,11 +245,35 @@ function Card({ el }: { el: CanvasElement }) {
       </div>
     );
   }
+  if (el.type === "board") {
+    const { fill, title } = cardOf(el, look);
+    const [, Icon] = KINDS.board;
+    return (
+      <div className="flex items-center gap-2.5 p-3 font-semibold" style={{ background: fill, color: title }}>
+        <Icon size={16} strokeWidth={1.7} className="shrink-0" />
+        <span className="truncate">{nameOfCanvas(el.target) ?? "Deleted canvas"}</span>
+      </div>
+    );
+  }
   // Text has no paper of its own, so here it gets the plain one.
-  const { fill, ink } = paperOf(el.type === "note" || el.type === "todo" ? el : {}, look);
+  const { fill, ink } = paperOf(el.type === "note" || el.type === "todo" || el.type === "table" ? el : {}, look);
   return (
     <div className="p-3 leading-[19px]" style={{ background: fill, color: ink }}>
-      {el.type === "todo" ? (
+      {el.type === "table" ? (
+        <table className="w-full table-fixed">
+          <tbody>
+            {el.cells.slice(0, 5).map((row, i) => (
+              <tr key={i} className={i ? "" : "font-semibold"}>
+                {row.map((cell, k) => (
+                  <td key={k} className="truncate pr-2">
+                    {cell || " "}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : el.type === "todo" ? (
         <ul>
           {el.items.slice(0, 5).map((item, i) => (
             <li key={i} className={`truncate ${item.done ? "line-through opacity-50" : ""}`}>
@@ -258,7 +283,7 @@ function Card({ el }: { el: CanvasElement }) {
           {el.items.length > 5 && <li className="opacity-60">+{el.items.length - 5} more</li>}
         </ul>
       ) : (
-        <p className="line-clamp-6 break-words whitespace-pre-wrap">{textOf(el) || "Empty note"}</p>
+        <p className="line-clamp-6 break-words whitespace-pre-wrap">{wordsOf(el) || "Empty note"}</p>
       )}
     </div>
   );

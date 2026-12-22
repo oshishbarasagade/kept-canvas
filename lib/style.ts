@@ -1,3 +1,4 @@
+import { today } from "./dates";
 import type { Appearance, Color, ColoredType, NoteColor } from "./types";
 
 /** Looks of canvas items, shared by the screen, the text editor and image export. */
@@ -64,6 +65,8 @@ export type Look = {
   accent: string;
   area: string;
   areaLine: string;
+  /** The current day, for the dates of tasks. */
+  today: string;
 };
 
 const ON_DARK = {
@@ -86,12 +89,13 @@ const ON_LIGHT = {
 };
 
 /** `font` is the loaded one, which can lag behind the setting for a moment. */
-export function lookOf(settings: Pick<Appearance, "fontSize" | "background">, font: Appearance["font"]): Look {
+export function lookOf(settings: Pick<Appearance, "fontSize" | "background">, font: Appearance["font"], day = today()): Look {
   const background = backgroundOf(settings.background);
   return {
     font: fontStack(font),
     noteSize: NOTE_SIZES[settings.fontSize],
     background,
+    today: day,
     ...(isLightColor(background) ? ON_LIGHT : ON_DARK),
   };
 }
@@ -139,8 +143,8 @@ export function frameOf(el: { color?: Color; fill?: number }, look: Look) {
 
 /** Colour of a swatch for the given kind of item. */
 export const swatchOf = (type: ColoredType, color: Color, look: Look) =>
-  type === "link" || type === "audio"
+  type === "link" || type === "audio" || type === "board"
     ? cardOf({ color }, look).fill
-    : type === "note" || type === "todo"
+    : type === "note" || type === "todo" || type === "table"
       ? isHex(color) ? color : PAPER[color].fill
       : lineColor(color, look);

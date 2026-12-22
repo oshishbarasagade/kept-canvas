@@ -9,6 +9,7 @@ const GROUPS: [string, [string, string][]][] = [
     [
       ["Select", "V"],
       ["Note, text, to-do", "N  T  K"],
+      ["Table, canvas", "G  B"],
       ["Image, video, audio", "I  M  U"],
       ["Shape, arrow", "R  A"],
       ["Draw, frame", "D  F"],
@@ -35,6 +36,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["Move without snapping", `${mod} drag`],
       ["Nudge", "Arrow keys"],
       ["Front, back", "]  ["],
+      ["Group, ungroup", `${mod} G, Shift G`],
       ["Lock, unlock", `${mod} Shift L`],
     ],
   ],

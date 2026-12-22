@@ -2,7 +2,7 @@ import { renderCanvas } from "../lib/export-image";
 import { fit } from "../lib/measure";
 import { useStore } from "../lib/store";
 import { FONT_LIST } from "../lib/style";
-import type { CanvasElement, Settings } from "../lib/types";
+import type { CanvasElement, CanvasInfo, Settings } from "../lib/types";
 
 /** Runs inside the hidden browser. It draws with the code of the app, so pictures look the same. */
 
@@ -43,13 +43,13 @@ async function load(url: string): Promise<{ blob: Blob }> {
   return { blob: await response.blob() };
 }
 
-async function canvas(elements: CanvasElement[], settings: Settings, maxSide: number): Promise<Picture> {
+async function canvas(elements: CanvasElement[], settings: Settings, maxSide: number, canvases: CanvasInfo[] = []): Promise<Picture> {
   const { family } = FONT_LIST[settings.font];
   const text = elements.map((el) => JSON.stringify(el)).join("").slice(0, 20_000);
   if (family) {
     await Promise.all([400, 500, 600].map((weight) => document.fonts.load(`${weight} 15px "${family}"`, text)));
   }
-  useStore.setState({ settings, shownFont: settings.font });
+  useStore.setState({ canvases, settings, shownFont: settings.font });
   return encode(await renderCanvas(elements.map(fit), (id) => load(`asset/${id}`), maxSide), BUDGET);
 }
 

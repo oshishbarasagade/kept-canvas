@@ -5,6 +5,7 @@ import {
   Eraser,
   Frame,
   Image,
+  LayoutDashboard,
   Link,
   ListTodo,
   type LucideIcon,
@@ -15,8 +16,10 @@ import {
   Music,
   Pencil,
   RectangleHorizontal,
+  Spline,
   Square,
   StickyNote,
+  Table,
   Type,
 } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
@@ -39,6 +42,7 @@ const GROUPS: ToolItem[][] = [
     { tool: "note", label: "Add note", key: "N", icon: StickyNote, run: pick("note") },
     { tool: "text", label: "Add text", key: "T", icon: Type, run: pick("text") },
     { tool: "todo", label: "To-do list", key: "K", icon: ListTodo, run: pick("todo") },
+    { tool: "table", label: "Table", key: "G", icon: Table, run: pick("table") },
     { tool: "image", label: "Add image", key: "I", icon: Image, run: () => void pickMedia("image") },
     {
       tool: "video",
@@ -56,6 +60,7 @@ const GROUPS: ToolItem[][] = [
     { tool: "frame", label: "Frame", key: "F", icon: Frame, run: pick("frame") },
   ],
   [
+    { tool: "board", label: "Add canvas", key: "B", icon: LayoutDashboard, run: pick("board") },
     { tool: "link", label: "Add link", key: "L", icon: Link, run: pick("link") },
     {
       tool: "screenshot",
@@ -80,6 +85,7 @@ const OPTIONS: { [K in keyof ToolOptions]: Option<ToolOptions[K]>[] } = {
   ],
   arrow: [
     { value: "arrow", label: "Arrow", icon: MoveUpRight },
+    { value: "curve", label: "Curved arrow", icon: Spline },
     { value: "line", label: "Line", icon: Minus },
   ],
   draw: [
@@ -94,7 +100,7 @@ const hasColors = (tool: Tool): tool is ColoredType => COLORED.includes(tool as 
 
 /** Height of a button with its gap, and of everything around the buttons. */
 const SPACE = { compact: 36, comfortable: 42 };
-const SURROUNDINGS = 150;
+const SURROUNDINGS = 158;
 
 /** The tools, or what can be done with the selected items. */
 export function Sidebar() {
@@ -124,7 +130,7 @@ function Toolbar() {
       role="toolbar"
       aria-label="Tools"
       aria-orientation="vertical"
-      className="fixed top-[calc(50%+var(--bar)/2)] left-[max(12px,env(safe-area-inset-left))] z-20 flex -translate-y-1/2 flex-col rounded-[calc(var(--tool-radius)+5px)] bg-surface p-[5px] shadow-float"
+      className="fixed top-[calc(50%-4px)] left-[max(12px,env(safe-area-inset-left))] z-20 flex -translate-y-1/2 flex-col rounded-[calc(var(--tool-radius)+5px)] bg-surface p-[5px] shadow-float"
     >
       {groups.map((group, i) => (
         <div key={group[0]!.tool} className="flex flex-col gap-0.5">
@@ -301,7 +307,7 @@ function MoreTools({ items, active }: { items: ToolItem[]; active: Tool }) {
               className="flex h-14 w-[66px] flex-col items-center justify-center gap-1.5 rounded-[10px] text-[calc(11px*var(--text))] text-muted transition-colors hover:bg-hover hover:text-ink"
             >
               <Icon size={17} strokeWidth={1.6} />
-              {tool.charAt(0).toUpperCase() + tool.slice(1)}
+              {tool === "board" ? "Canvas" : tool.charAt(0).toUpperCase() + tool.slice(1)}
             </button>
           ))}
         </div>

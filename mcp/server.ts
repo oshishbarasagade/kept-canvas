@@ -5,10 +5,11 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod";
 import { withContents } from "../lib/frames";
 import type { ItemEdit, NewItem } from "../lib/requests";
+import { isDay } from "../lib/dates";
 import { type CanvasElement, hasAsset, type MediaElement, NOTE_COLORS, type TodoItem, UNSORTED_ID } from "../lib/types";
 import { parseUrl } from "../lib/url";
 import { createRenderer } from "./browser";
-import { countTypes, describe, formatTime, indented, matches, outline, page, readingOrder, TYPES } from "./describe";
+import { countTypes, describe, taskLine, formatTime, indented, matches, outline, page, readingOrder, TYPES } from "./describe";
 import type { Picture } from "./page";
 import { type OutgoingFile, prepareMedia, sendRequest } from "./requests";
 import {
@@ -48,6 +49,7 @@ async function answer(work: (ws: Workspace) => CallToolResult | Promise<CallTool
 }
 
 const canvasInput = z.string().optional().describe("Name or id of a canvas. Left out: the canvas open in Kept");
+const NOTE_TEXT = "Notes can contain **bold**, lines that start with # as headings or with - as list points, and [[Name of a canvas]] as a link. No other Markdown";
 const anyCanvas = z.string().optional().describe("Name or id of a canvas. Left out: all canvases");
 const offsetInput = z.number().int().min(0).default(0).describe("Continue a long answer from here");
 
@@ -158,7 +160,7 @@ function createServer() {
               count += items.length;
               const frame = frameOf(el, ws.elements);
               const place = frame?.type === "frame" && frame.title ? `${c.name} › ${frame.title}` : c.name;
-              return [`${place} [${shortId(el.id)}]\n${items.map((i) => `    [${i.done ? "x" : " "}] ${i.text}`).join("\n")}`];
+              return [`${place} [${shortId(el.id)}]\n${items.map((i) => `    ${taskLine(i)}`).join("\n")}`];
             }),
           );
         const kind = status === "all" ? "" : `${status} `;
@@ -193,7 +195,7 @@ function createServer() {
         const all = ws.elements.filter((el) => el.canvasId === info.id);
         const items = target ? withContents([target], all) : all;
         if (!items.length) return text(`“${info.name}” is empty.`);
-        const picture = await renderer.call("canvas", [items, ws.settings, 2000], mediaOf(ws, items));
+        const picture = await renderer.call("canvas", [items, ws.settings, 2000, ws.canvases], mediaOf(ws, items));
         const title = target ? `${info.name} › ${nameOf(ws, target)}` : info.name;
         return { content: [{ type: "text", text: `${title}: ${countTypes(items)}` }, image(picture)] };
       }),
@@ -257,11 +259,11 @@ function createServer() {
         items: z
           .array(
             z.discriminatedUnion("type", [
-              z.object({ type: z.literal("note"), text: z.string().min(1).max(20_000).describe("Plain text, no Markdown"), color: colorInput }),
+              z.object({ type: z.literal("note"), text: z.string().min(1).max(20_000).describe(NOTE_TEXT), color: colorInput }),
               z.object({ type: z.literal("heading"), text: z.string().min(1).max(500).describe("Large text without paper") }),
               z.object({
                 type: z.literal("todo"),
-                tasks: z.array(z.object({ text: z.string().min(1).max(2000), done: z.boolean().default(false) })).min(1).max(200),
+                tasks: z.array(z.object({ text: z.string().min(1).max(2000), done: z.boolean().default(false), due: z.string().refine(isDay).optional().describe("Day as YYYY-MM-DD") })).min(1).max(200),
                 color: colorInput,
               }),
               z.object({ type: z.literal("link"), url: z.string(), title: z.string().max(200).default("") }),
@@ -282,7 +284,7 @@ function createServer() {
           const id = crypto.randomUUID();
           if (item.type === "heading") add.push({ id, type: "text", text: item.text });
           else if (item.type === "todo") {
-            const tasks = item.tasks.map(({ text: task, done }) => ({ text: oneLine(task), done }));
+            const tasks = item.tasks.map(({ text: task, done, due }) => ({ text: oneLine(task), done, ...(due && { due }) }));
             add.push({ id, type: "todo", items: tasks, color: item.color });
           } else if (item.type === "link") {
             const url = parseUrl(item.url);
@@ -340,7 +342,7 @@ function createServer() {
       description: "Changes the text of a note or heading: adds to its end, or replaces all of it.",
       inputSchema: z.object({
         item: z.string().describe("Id of the note or heading"),
-        text: z.string().min(1).max(20_000).describe("Plain text, no Markdown"),
+        text: z.string().min(1).max(20_000).describe(NOTE_TEXT),
         mode: z.enum(["append", "replace"]).describe("append adds the text on a new line, replace swaps the whole text"),
       }),
       annotations: { ...changes, destructiveHint: true },

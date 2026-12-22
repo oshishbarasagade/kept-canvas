@@ -24,7 +24,11 @@ import {
   START_VIEW,
   THEMES,
   type Viewport,
+  type Label,
+  NOTE_COLORS,
+  type NoteLink,
 } from "./types";
+import { isDay } from "./dates";
 
 export const FORMAT = "kept-backup";
 /**
@@ -32,7 +36,7 @@ export const FORMAT = "kept-backup";
  * version 4 to-do lists.
  * Older backups can still be imported.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 /** JSZip builds archives in memory, and browsers cap a single buffer near 2 GB. */
 export const MAX_BACKUP_BYTES = 1.7 * 1024 ** 3;
 
@@ -183,6 +187,15 @@ const isShare = (v: unknown): v is number => isNumber(v) && v >= 0 && v <= 1;
 const isPoint = (v: unknown): v is Point => isObject(v) && isNumber(v.x) && isNumber(v.y);
 const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
 
+function parseLabels(raw: unknown): { labels?: Label[] } {
+  const labels = (Array.isArray(raw) ? raw : []).flatMap((label: unknown): Label[] => {
+    if (!isObject(label) || typeof label.text !== "string" || !label.text.trim()) return [];
+    const color = NOTE_COLORS.find((name) => name === label.color) ?? "graphite";
+    return [{ text: label.text.trim().slice(0, 30), color }];
+  });
+  return labels.length ? { labels: labels.slice(0, 20) } : {};
+}
+
 /** Checks an item from outside the app. `kindOf` looks up the media it may refer to. */
 export function parseElement(
   raw: unknown,
@@ -203,9 +216,16 @@ export function parseElement(
     id, canvasId: canvas, x, y, width, height, z,
     ...(raw.locked === true && { locked: true as const }),
     ...(isShare(raw.opacity) && raw.opacity < 1 && { opacity: raw.opacity }),
+    ...(isId(raw.group) && { group: raw.group }),
+    ...parseLabels(raw.labels),
   };
   if (raw.type === "note" && typeof raw.text === "string") {
-    return { ...base, type: "note", text: raw.text, ...color };
+    const links = (Array.isArray(raw.links) ? raw.links : []).flatMap((link: unknown): NoteLink[] =>
+      isObject(link) && typeof link.name === "string" && isId(link.canvasId)
+        ? [{ name: link.name.slice(0, 80), canvasId: link.canvasId, ...(isId(link.itemId) && { itemId: link.itemId }) }]
+        : [],
+    );
+    return { ...base, type: "note", text: raw.text, ...(links.length && { links }), ...color };
   }
   if (raw.type === "text" && typeof raw.text === "string" && isPositive(raw.fontSize)) {
     return { ...base, type: "text", text: raw.text, fontSize: raw.fontSize, autoWidth: raw.autoWidth === true, ...color };
@@ -237,6 +257,8 @@ export function parseElement(
       end: { x: end.x, y: end.y },
       ...(isId(raw.startId) && { startId: raw.startId }),
       ...(isId(raw.endId) && { endId: raw.endId }),
+      ...(isNumber(raw.bend) && raw.bend && { bend: Math.max(-3, Math.min(3, raw.bend)) }),
+      ...(typeof raw.text === "string" && raw.text && { text: raw.text.replace(/\n/g, " ").slice(0, 200) }),
       head: raw.head === true,
       ...stroke,
       ...color,
@@ -250,10 +272,19 @@ export function parseElement(
   if (raw.type === "todo" && Array.isArray(raw.items) && raw.items.length) {
     const items = raw.items.map((item: unknown) => {
       if (!isObject(item) || typeof item.text !== "string") throw bad;
-      return { text: item.text.replace(/\n/g, " "), done: item.done === true };
+      return { text: item.text.replace(/\n/g, " "), done: item.done === true, ...(isDay(item.due) && { due: item.due }) };
     });
     return { ...base, type: "todo", items, ...color };
   }
+  if (raw.type === "table" && Array.isArray(raw.cells) && raw.cells.length && Array.isArray(raw.cells[0])) {
+    const columns = raw.cells[0].length;
+    const cells = raw.cells.map((row: unknown) => {
+      if (!Array.isArray(row) || !columns || row.length !== columns || !row.every((v) => typeof v === "string")) throw bad;
+      return row as string[];
+    });
+    return { ...base, type: "table", cells, ...color };
+  }
+  if (raw.type === "board" && isId(raw.target)) return { ...base, type: "board", target: raw.target, ...color };
   if (raw.type === "frame" && typeof raw.title === "string") {
     return { ...base, type: "frame", title: raw.title.slice(0, 200), ...color, ...fill };
   }

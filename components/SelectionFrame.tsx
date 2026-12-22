@@ -1,10 +1,10 @@
 import { type PointerEvent, type ReactNode, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { connectTarget, withEnds } from "@/lib/connect";
+import { bendTo, connectTarget, pointAt, withEnds } from "@/lib/connect";
 import { boundsOf, type Handle, toScreen, toWorld } from "@/lib/geometry";
-import { fit } from "@/lib/measure";
+import { arrowLabel, fit } from "@/lib/measure";
 import { resizeElements, resizeWay } from "@/lib/resize";
-import { getState, recordHistory, updateLive, useStore } from "@/lib/store";
+import { beginEdit, getState, recordHistory, updateLive, useStore } from "@/lib/store";
 import type { ArrowElement, CanvasElement, Rect } from "@/lib/types";
 
 const HANDLES: Record<Handle, string> = {
@@ -61,6 +61,7 @@ export function SelectionFrame() {
           <>
             <ArrowEnd arrow={single} end="start" />
             <ArrowEnd arrow={single} end="end" />
+            {!editing && <ArrowMiddle arrow={single} />}
           </>
         )}
       </>
@@ -146,6 +147,55 @@ function ResizeHandle({ handle, els }: { handle: Handle; els: CanvasElement[] })
           isSide ? "h-3.5 w-[5px] rounded-full" : "size-[9px] rounded-full"
         }`}
       />
+    </div>
+  );
+}
+
+/** Handle in the middle of an arrow, which bends it. */
+function ArrowMiddle({ arrow }: { arrow: ArrowElement }) {
+  const viewport = useStore((s) => s.viewport);
+  const before = useRef<ArrowElement | null>(null);
+  // Below the text, so that it stays readable.
+  const down = ((arrowLabel(arrow)?.height ?? 0) / 2) * viewport.zoom + (arrow.text ? 10 : 0);
+  const middle = toScreen(pointAt(arrow, 0.5), viewport);
+  const p = { x: middle.x, y: middle.y + down };
+  const length = Math.hypot(arrow.end.x - arrow.start.x, arrow.end.y - arrow.start.y);
+  if (length * viewport.zoom < 60) return null;
+
+  function onPointerUp() {
+    if (!before.current) return;
+    recordHistory({ [arrow.id]: before.current });
+    before.current = null;
+    useStore.setState({ moving: false });
+  }
+
+  return (
+    <div
+      data-ui
+      data-testid="arrow-middle"
+      className="group absolute -top-3 -left-3 grid size-6 cursor-move touch-none place-items-center pointer-coarse:-top-[18px] pointer-coarse:-left-[18px] pointer-coarse:size-9"
+      style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        before.current = arrow;
+        useStore.setState({ moving: true });
+      }}
+      onPointerMove={(event) => {
+        if (!before.current) return;
+        const { zoom } = getState().viewport;
+        const bend = bendTo(arrow, toWorld({ x: event.clientX, y: event.clientY - down }, getState().viewport));
+        const { bend: _, ...straight } = arrow;
+        // Straight again when it is nearly straight.
+        const next = Math.abs(bend) * length * zoom < 6 ? straight : { ...arrow, bend };
+        updateLive({ [arrow.id]: withEnds(next, arrow.start, arrow.end) });
+      }}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onDoubleClick={() => beginEdit(arrow.id)}
+    >
+      <div className="size-[9px] rounded-full bg-canvas ring-2 ring-mark transition-transform duration-100 group-hover:scale-125" />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import {
   AudioLines,
   Frame,
+  Hourglass,
   Image,
   LayoutDashboard,
   Link,
@@ -8,6 +9,7 @@ import {
   type LucideIcon,
   MoveUpRight,
   Pencil,
+  Smile,
   Square,
   Table,
   StickyNote,
@@ -37,6 +39,8 @@ export const KINDS: Record<CanvasElement["type"], [string, LucideIcon]> = {
   link: ["Link", Link],
   table: ["Table", Table],
   board: ["Canvas", LayoutDashboard],
+  emoji: ["Emoji", Smile],
+  countdown: ["Countdown", Hourglass],
 };
 
 const when = (time: number) =>

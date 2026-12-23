@@ -1,12 +1,14 @@
+import { clock, describeDue, today } from "./dates";
+import { tick, type When, whenOf } from "./todo";
 import { parseElement } from "./backup";
 import { db } from "./db";
 import { withEnds } from "./connect";
 import { boundsOf } from "./geometry";
 import { withContents } from "./frames";
-import { fit, fitNote, LINK, NOTE } from "./measure";
+import { dueWidth, fit, fitNote, LINK, NOTE } from "./measure";
 import { moveElement } from "./resize";
 import { loadPreview } from "./preview";
-import { commit, getState, recordHistory, select, toolColor, topZ, updateLive } from "./store";
+import { commit, getState, recordHistory, select, toolColor, topZ, updateLive, toast, undo } from "./store";
 import { type CanvasElement, type Changes, type Label, type LinkElement, type NoteLink, type Point } from "./types";
 import { parseUrl } from "./url";
 
@@ -177,14 +179,28 @@ export function toggleLabel(label: Label) {
   );
 }
 
-export function setDue(id: string, index: number, due: string) {
+/** Ticks a task on the open canvas. */
+export function tickTask(id: string, index: number) {
   const el = getState().elements[id];
   if (el?.type !== "todo" || el.locked) return;
-  const items = el.items.map(({ due: old, ...item }, i) => {
-    const day = i === index ? due : old;
-    return day ? { ...item, due: day } : item;
-  });
-  commit({ [id]: fit({ ...el, items }) });
+  const now = today();
+  const items = el.items.map((item, i) => (i === index ? tick(item, now) : item));
+  commit({ [id]: { ...el, items } });
+  const { done, due, time } = items[index]!;
+  if (done || el.items[index]!.done) return;
+  toast(`Done. Next: ${describeDue(due!, time, now, clock()).text}`, { label: "Undo", run: undo }, { untilChange: true, duration: 6000 });
+}
+
+/** Sets when a task is due. Nothing means never. */
+export function setDue(id: string, index: number, when: When) {
+  const el = getState().elements[id];
+  if (el?.type !== "todo" || el.locked) return;
+  const items = el.items.map((item, i) =>
+    i === index ? { text: item.text, done: item.done, ...whenOf(when) } : item,
+  );
+  // Times need room next to the tasks.
+  const width = dueWidth({ items }) > dueWidth(el) && when.time ? Math.max(el.width, 340) : el.width;
+  commit({ [id]: fit({ ...el, items, width }) });
 }
 
 /** Writes [[Name]] into a note, which then leads to `target`. */

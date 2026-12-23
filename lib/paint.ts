@@ -1,11 +1,14 @@
 import type Konva from "konva";
 import { FRAME_TITLE } from "./hit";
 import { controlOf } from "./connect";
-import { describeDay } from "./dates";
+import { columnFoot } from "./columns";
+import { daysBetween, describeDue } from "./dates";
+import { EMOJI_FONT } from "./emoji-font";
 import {
   ARROW_TEXT,
   arrowLabel,
-  DUE_WIDTH,
+  COUNTDOWN,
+  dueWidth,
   LABEL,
   labelPlaces,
   layoutNote,
@@ -13,6 +16,7 @@ import {
   LINK,
   linkLayout,
   linkTitle,
+  measure,
   NOTE,
   TABLE,
   tableRows,
@@ -20,9 +24,9 @@ import {
   todoRows,
   todoTextWidth,
 } from "./measure";
-import { nameOfCanvas } from "./store";
+import { getState, nameOfCanvas } from "./store";
 import { cardOf, FILL, fillOf, frameOf, type Look, lineColor, PAPER, paperOf, RADIUS } from "./style";
-import type { AudioElement, CanvasElement, LinkElement, NoteElement, Point, TodoElement } from "./types";
+import type { AudioElement, CanvasElement, CountdownElement, LinkElement, NoteElement, Point, TodoElement } from "./types";
 import { playerOf } from "./url";
 
 export type Shape =
@@ -60,11 +64,11 @@ export function todoHit(el: TodoElement, p: Point): number {
   return todoRows(el).findIndex((row, i) => y >= row.top && y < row.top + row.height && el.items[i]!.text);
 }
 
-/** The date at `p`. */
-export function dueHit(el: TodoElement, p: Point): boolean {
-  if (p.x < el.x + el.width - TODO.padding - DUE_WIDTH + 6 || p.x > el.x + el.width - 4) return false;
+/** Index of the task whose date is at `p`, or -1. */
+export function dueHit(el: TodoElement, p: Point): number {
+  if (p.x < el.x + el.width - TODO.padding - dueWidth(el) + 6 || p.x > el.x + el.width - 4) return -1;
   const y = p.y - el.y;
-  return todoRows(el).some((row, i) => !!el.items[i]!.due && y >= row.top && y < row.top + row.height);
+  return todoRows(el).findIndex((row, i) => !!el.items[i]!.due && y >= row.top && y < row.top + row.height);
 }
 
 /** Name of the [[link]] at `p` in a note. */
@@ -150,6 +154,14 @@ function arrowHead(from: Point, to: Point, size: number): number[] {
 
 const BOARD_ICON = "M-7 -7 H-1 V1 H-7 Z M2 -7 H7 V-2 H2 Z M2 1 H7 V7 H2 Z M-7 4 H-1 V7 H-7 Z";
 
+/** "120" and "days left". */
+export function countdownWords({ date }: Pick<CountdownElement, "date">, today: string): [big: string, small: string] {
+  const days = daysBetween(today, date);
+  if (!days) return ["Today", ""];
+  const count = Math.abs(days);
+  return [count.toLocaleString(), `${count === 1 ? "day" : "days"} ${days > 0 ? "left" : "ago"}`];
+}
+
 /** The tags below an item. */
 export function paintLabels(el: CanvasElement, look: Look): Shape[] {
   if (!el.labels) return [];
@@ -226,12 +238,13 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
     case "todo": {
       const paper = paperOf(el, look);
       const size = 16;
+      const dates = dueWidth(el);
       const firstLine = look.noteSize * TODO.lineHeight;
       return [
         { kind: "Rect", ...box, cornerRadius: RADIUS, fill: paper.fill, stroke: paper.line, strokeWidth: 1 },
         ...todoRows(el).flatMap((row, i): Shape[] => {
-          const { text: task, done, due } = el.items[i]!;
-          const day = due ? describeDay(due, look.today) : null;
+          const { text: task, done, due, time, repeat } = el.items[i]!;
+          const day = due ? describeDue(due, time, look.today, getState().clock) : null;
           const urgent = !done && !!day && day.state !== "later";
           const x = el.x + TODO.padding;
           const y = el.y + row.top + (firstLine - size) / 2;
@@ -278,9 +291,9 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
               ? [
                   {
                     kind: "Rect",
-                    x: el.x + el.width - TODO.padding - DUE_WIDTH + 8,
+                    x: el.x + el.width - TODO.padding - dates + 8,
                     y: el.y + row.top + (firstLine - 20) / 2,
-                    width: DUE_WIDTH - 8,
+                    width: dates - 8,
                     height: 20,
                     cornerRadius: 10,
                     // Today stands out most. What is late only has a red outline.
@@ -292,13 +305,13 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
                   {
                     kind: "Text",
                     ...oneLine,
-                    x: el.x + el.width - TODO.padding - DUE_WIDTH + 10,
+                    x: el.x + el.width - TODO.padding - dates + 10,
                     y: el.y + row.top + (firstLine - 20) / 2 + 1,
-                    width: DUE_WIDTH - 12,
+                    width: dates - 12,
                     height: 20,
                     align: "center",
                     verticalAlign: "middle",
-                    text: day.text,
+                    text: repeat ? `↻ ${day.text}` : day.text,
                     fill: urgent && day.state === "today" ? "#ffffff" : paper.ink,
                     fontSize: 11.5,
                     fontStyle: urgent ? "600" : "normal",
@@ -352,6 +365,28 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
         { kind: "Path", x: el.x + 34, y: middle, data: BOARD_ICON, stroke: colors.title, strokeWidth: 1.6, lineJoin: "round" },
         { kind: "Text", ...words, y: middle - 20, text: name ?? "Deleted canvas", fill: name ? colors.ink : colors.muted, fontSize: 15, fontStyle: "600" },
         { kind: "Text", ...words, y: middle + 3, text: name ? "Double-click to open" : "No longer there", fill: colors.muted, fontSize: 12 },
+      ];
+    }
+    case "emoji":
+      // Where there is a picture of it, that is drawn instead.
+      return [
+        { kind: "Text", ...box, text: el.emoji, fontFamily: EMOJI_FONT, fontSize: el.width * 0.8, lineHeight: 1,
+          align: "center", verticalAlign: "middle", wrap: "none", fill: look.ink },
+      ];
+    case "countdown": {
+      const colors = cardOf(el, look);
+      // Everything grows with the card.
+      const k = el.width / COUNTDOWN.width;
+      const line = { ...oneLine, x: el.x + 20 * k, width: el.width - 40 * k };
+      const [big, small] = countdownWords(el, look.today);
+      const { width } = measure(big, 50 * k, undefined, 1, "700");
+      const date = new Date(`${el.date}T12:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+      return [
+        { ...card(colors), cornerRadius: 14 * k },
+        { kind: "Text", ...line, y: el.y + 17 * k, text: el.title || "Countdown", fill: colors.ink, fontSize: 14.5 * k, fontStyle: "600" },
+        { kind: "Text", ...text, x: line.x - 2 * k, y: el.y + 45 * k, text: big, fill: colors.title, fontSize: 50 * k, fontStyle: "700", lineHeight: 1 },
+        { kind: "Text", ...text, x: line.x + width + 7 * k, y: el.y + 68 * k, text: small, fill: colors.ink, fontSize: 15 * k },
+        { kind: "Text", ...line, y: el.y + 104 * k, text: date, fill: colors.muted, fontSize: 12.5 * k },
       ];
     }
     case "text":
@@ -440,6 +475,9 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
           fill: colors.title,
           fontSize: 13,
         },
+        ...(el.stack && !el.locked
+          ? [{ kind: "Text" as const, ...oneLine, ...columnFoot(el), align: "center", verticalAlign: "middle", text: "+  Add card", fill: look.muted, fontSize: 13 }]
+          : []),
       ];
     }
     case "link": {

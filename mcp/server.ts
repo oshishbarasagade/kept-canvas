@@ -5,7 +5,9 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod";
 import { withContents } from "../lib/frames";
 import type { ItemEdit, NewItem } from "../lib/requests";
-import { isDay } from "../lib/dates";
+import { isDay, isTime, today } from "../lib/dates";
+import { tick, whenOf } from "../lib/todo";
+import { REPEATS } from "../lib/types";
 import { type CanvasElement, hasAsset, type MediaElement, NOTE_COLORS, type TodoItem, UNSORTED_ID } from "../lib/types";
 import { parseUrl } from "../lib/url";
 import { createRenderer } from "./browser";
@@ -263,7 +265,7 @@ function createServer() {
               z.object({ type: z.literal("heading"), text: z.string().min(1).max(500).describe("Large text without paper") }),
               z.object({
                 type: z.literal("todo"),
-                tasks: z.array(z.object({ text: z.string().min(1).max(2000), done: z.boolean().default(false), due: z.string().refine(isDay).optional().describe("Day as YYYY-MM-DD") })).min(1).max(200),
+                tasks: z.array(z.object({ text: z.string().min(1).max(2000), done: z.boolean().default(false), due: z.string().refine(isDay).optional().describe("Day as YYYY-MM-DD"), time: z.string().refine(isTime).optional().describe("Time on that day as HH:MM, 24 hours. Only together with due"), repeat: z.enum(REPEATS).optional().describe("How often it comes back once ticked. Only together with due"), remind: z.union([z.literal(0), z.literal(10), z.literal(60), z.literal(1440)]).optional().describe("Minutes before the time at which Kept reminds, while it is open. Only together with time") })).min(1).max(200),
                 color: colorInput,
               }),
               z.object({ type: z.literal("link"), url: z.string(), title: z.string().max(200).default("") }),
@@ -284,7 +286,7 @@ function createServer() {
           const id = crypto.randomUUID();
           if (item.type === "heading") add.push({ id, type: "text", text: item.text });
           else if (item.type === "todo") {
-            const tasks = item.tasks.map(({ text: task, done, due }) => ({ text: oneLine(task), done, ...(due && { due }) }));
+            const tasks = item.tasks.map(({ text: task, done, ...when }) => ({ text: oneLine(task), done, ...whenOf(when) }));
             add.push({ id, type: "todo", items: tasks, color: item.color });
           } else if (item.type === "link") {
             const url = parseUrl(item.url);
@@ -308,7 +310,7 @@ function createServer() {
     "edit_todo",
     {
       title: "Change a to-do list",
-      description: "Ticks or unticks tasks of a to-do list, or adds tasks to its end.",
+      description: "Ticks or unticks tasks of a to-do list, or adds tasks to its end. A repeating task that is ticked stays open and moves to its next day.",
       inputSchema: z.object({
         item: z.string().describe("Id of the to-do list"),
         done: z.array(z.string()).default([]).describe("Tasks to tick, by their exact text"),
@@ -327,7 +329,9 @@ function createServer() {
             const found = items.filter((task) => task.text.trim().toLowerCase() === name.trim().toLowerCase());
             if (!found.length) throw new ProblemError(`There is no task “${name}” in this list:\n${describe(ws, el)}`);
             // Of tasks with the same text, the first one that is not in this state yet.
-            (found.find((task) => task.done !== state) ?? found[0]!).done = state;
+            const task = found.find((other) => other.done !== state);
+            // Tasks that repeat move on to their next day instead.
+            if (task) items[items.indexOf(task)] = tick(task, today());
           }
         }
         items.push(...add.map((task) => ({ text: oneLine(task), done: false })));

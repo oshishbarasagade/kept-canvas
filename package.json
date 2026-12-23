@@ -1,13 +1,14 @@
 {
   "name": "kept-canvas",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "A minimal, local-first infinite canvas for images, videos and notes.",
   "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build && node scripts/build-sw.mjs",
+    "extras": "node scripts/build-extras.mjs",
+    "dev": "npm run extras && next dev",
+    "build": "npm run extras && next build && node scripts/build-sw.mjs",
     "build:mcp": "node scripts/build-mcp.mjs",
     "start": "node scripts/serve.mjs",
     "typecheck": "tsc --noEmit",
@@ -26,6 +27,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@lobehub/fluent-emoji-3d": "^1.1.0",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "^1.66.1",
@@ -33,10 +35,13 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "emojilib": "^4.0.3",
     "fake-indexeddb": "^6.2.9",
+    "pdfjs-dist": "^6.5.438",
     "rolldown": "^1.5.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
+    "unicode-emoji-json": "^0.9.0",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   }

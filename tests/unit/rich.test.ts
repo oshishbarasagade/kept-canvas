@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bendTo, pathOf, withEnds } from "@/lib/connect";
-import { describeDay, isDay } from "@/lib/dates";
+import { addDays, describeDay, describeDue, isDay, isTime } from "@/lib/dates";
+import { remindsAt, tick, whenOf } from "@/lib/todo";
 import { continueList, isRich, parseRich, plainRich, toggleBold, togglePrefix } from "@/lib/rich";
 import { parseElement } from "@/lib/backup";
 import { editTodo } from "@/lib/todo";
@@ -49,10 +50,44 @@ describe("dates", () => {
     expect([isDay("2027-13-01"), isDay("1.1.27"), isDay("2027-01-31")]).toEqual([false, false, true]);
   });
 
+  it("knows times, and when a task of today is late", () => {
+    expect([isTime("09:30"), isTime("24:00"), isTime("9:30")]).toEqual([true, false, false]);
+    expect(describeDue("2027-03-01", "17:30", "2027-03-01", "17:30").state).toBe("today");
+    expect(describeDue("2027-03-01", "17:30", "2027-03-01", "17:31").state).toBe("late");
+    expect(describeDue("2027-03-02", "08:00", "2027-03-01", "17:31").state).toBe("later");
+    expect(describeDue("2027-03-01", undefined, "2027-03-01", "23:59")).toEqual({ text: "Today", state: "today" });
+    expect(addDays("2028-02-28", 2)).toBe("2028-03-01");
+  });
+
+  it("moves repeating tasks to their next day", () => {
+    const next = (when: object, now = "2027-01-15") => tick({ text: "x", done: false, ...when }, now);
+    expect(next({ due: "2027-01-15", time: "09:00", repeat: "day", remind: 10 })).toEqual({
+      text: "x", done: false, due: "2027-01-16", time: "09:00", repeat: "day", remind: 10,
+    });
+    expect(next({ due: "2027-01-01", repeat: "week" }).due).toBe("2027-01-22");
+    // A Friday.
+    expect(next({ due: "2027-01-15", repeat: "weekdays" }).due).toBe("2027-01-18");
+    // The 31st comes back after a short month.
+    const february = next({ due: "2027-01-31", repeat: "month" });
+    expect(february).toMatchObject({ due: "2027-02-28", monthDay: 31 });
+    const march = tick(february, "2027-02-28");
+    expect(march).toEqual({ text: "x", done: false, due: "2027-03-31", repeat: "month" });
+    expect(next({ due: "2027-12-05", repeat: "month" }).due).toBe("2028-01-05");
+    expect(next({}).done).toBe(true);
+  });
+
+  it("knows when a task reminds, and drops what makes no sense", () => {
+    const task = { text: "x", done: false, due: "2027-01-15", time: "09:00", remind: 60 as const };
+    expect(remindsAt(task)).toBe(new Date("2027-01-15T08:00").getTime());
+    expect(remindsAt({ ...task, done: true })).toBe(null);
+    expect(whenOf({ time: "09:00", repeat: "day" })).toEqual({});
+    expect(whenOf({ due: "2027-01-15", remind: 10, repeat: "never", monthDay: 31 })).toEqual({ due: "2027-01-15" });
+  });
+
   it("keeps the date with its task while the list is edited", () => {
-    const items = [{ text: "a", done: false, due: "2027-01-01" }, { text: "b", done: true }];
+    const items = [{ text: "a", done: false, due: "2027-01-01", time: "09:00" }, { text: "b", done: true }];
     expect(editTodo(items, "new\na\nb")).toEqual([{ text: "new", done: false }, ...items]);
-    expect(editTodo(items, "ax\nb")[0]).toEqual({ text: "ax", done: false, due: "2027-01-01" });
+    expect(editTodo(items, "ax\nb")[0]).toEqual({ text: "ax", done: false, due: "2027-01-01", time: "09:00" });
   });
 });
 
@@ -77,6 +112,9 @@ describe("new kinds of items from outside", () => {
     expect(() => read({ type: "table", cells: [[]] })).toThrow();
     expect(() => read({ type: "board" })).toThrow();
     expect(read({ type: "todo", items: [{ text: "x", done: false, due: "soon" }] })).toMatchObject({ items: [{ text: "x", done: false }] });
+    expect(read({ type: "todo", items: [{ text: "x", due: "2027-01-01", time: "9" }, { text: "y", time: "09:00" }, { text: "z", due: "2027-01-01", time: "09:00" }] })).toMatchObject({
+      items: [{ text: "x", done: false, due: "2027-01-01" }, { text: "y", done: false }, { text: "z", done: false, due: "2027-01-01", time: "09:00" }],
+    });
     expect(read({ type: "note", text: "", group: "g", labels: [{ text: "Idea", color: "zzz" }, 5] })).toMatchObject({
       group: "g", labels: [{ text: "Idea", color: "graphite" }],
     });

@@ -2,16 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { startAppearance } from "@/lib/appearance";
-import { today } from "@/lib/dates";
+import { clock, today } from "@/lib/dates";
+import { startReminders } from "@/lib/reminders";
 import { startFolderSync } from "@/lib/folder-sync";
 import { getState, setDialog, toast, useStore } from "@/lib/store";
 import { acquireTabLock } from "@/lib/tab-lock";
 import { openWorkspace, releaseWorkspace, saver } from "@/lib/workspace";
 import { Canvas } from "./Canvas";
 import { ContextMenu } from "./ContextMenu";
+import { CountdownDialog } from "./CountdownDialog";
+import { DatesDialog } from "./DatesDialog";
 import { ImportDialog } from "./ImportDialog";
-import { BoardDialog, DatesDialog, LabelsDialog, PointDialog } from "./ItemDialogs";
+import { BoardDialog, LabelsDialog, PointDialog } from "./ItemDialogs";
 import { LinkDialog } from "./LinkDialog";
+import { PhotoDialog } from "./PhotoDialog";
 import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -20,7 +24,9 @@ import { Sidebar } from "./Toolbar";
 import { TopBar } from "./TopBar";
 import { loadMissingPreviews } from "@/lib/preview";
 import { TrashButton, TrashDialog } from "./TrashDialog";
+import { UpcomingDialog } from "./UpcomingDialog";
 import { Unsorted } from "./Unsorted";
+import { VoiceBar } from "./VoiceBar";
 import { useShortcuts } from "./useShortcuts";
 import { ZoomControl } from "./ZoomControl";
 
@@ -144,13 +150,16 @@ function Workspace() {
   const linking = useStore((s) => s.linking !== null);
   const boarding = useStore((s) => s.boarding !== null);
   const pointing = useStore((s) => s.pointing !== null);
-  const dating = useStore((s) => s.datingId !== null);
+  const dating = useStore((s) => s.dating !== null);
+  const counting = useStore((s) => s.counting !== null);
+  const photoId = useStore((s) => s.photoId);
   const importing = useStore((s) => s.importing);
   useEffect(startFolderSync, []);
-  // At midnight, other tasks are due.
+  useEffect(startReminders, []);
+  // Tasks become due as time goes by.
   useEffect(() => {
-    const check = () => getState().today !== today() && useStore.setState({ today: today() });
-    const timer = setInterval(check, 30_000);
+    const check = () => getState().clock !== clock() && useStore.setState({ today: today(), clock: clock() });
+    const timer = setInterval(check, 5_000);
     document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(timer);
@@ -172,8 +181,10 @@ function Workspace() {
       <ZoomControl />
       <TrashButton />
       <Unsorted />
+      <VoiceBar />
       <Toasts />
       {dialog === "search" && <SearchDialog onClose={() => setDialog(null)} />}
+      {dialog === "upcoming" && <UpcomingDialog onClose={() => setDialog(null)} />}
       {dialog === "settings" && <SettingsDialog onClose={() => setDialog(null)} />}
       {importing && (
         <ImportDialog
@@ -185,6 +196,8 @@ function Workspace() {
       {boarding && <BoardDialog />}
       {pointing && <PointDialog />}
       {dating && <DatesDialog />}
+      {counting && <CountdownDialog />}
+      {photoId && <PhotoDialog key={photoId} id={photoId} />}
       {dialog === "labels" && <LabelsDialog onClose={() => setDialog(null)} />}
       <ContextMenu />
       {dialog === "trash" && <TrashDialog onClose={() => setDialog(null)} />}

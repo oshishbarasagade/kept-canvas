@@ -1,3 +1,4 @@
+import { columnFoot } from "./columns";
 import { pathOf } from "./connect";
 import { distanceToSegment, toPoints } from "./draw";
 import { contains } from "./geometry";
@@ -32,7 +33,7 @@ export function touches(el: CanvasElement, p: Point, slack: number): boolean {
     // Only the title and the border, so that items can be selected inside the frame.
     const title = { x: el.x, y: el.y - FRAME_TITLE, width: el.width, height: FRAME_TITLE };
     const inner = { x: el.x + slack, y: el.y + slack, width: el.width - slack * 2, height: el.height - slack * 2 };
-    return contains(title, p) || (contains(el, p) && !contains(inner, p));
+    return contains(title, p) || (contains(el, p) && !contains(inner, p)) || (!!el.stack && contains(columnFoot(el), p));
   }
   return contains(el, p);
 }

@@ -11,6 +11,8 @@ import {
   BringToFront,
   CalendarDays,
   Captions,
+  Columns3,
+  Crop,
   CopyPlus,
   Download,
   Ellipsis,
@@ -24,6 +26,7 @@ import {
   LockOpen,
   type LucideIcon,
   Pause,
+  Pencil,
   Play,
   SendToBack,
   Spline,
@@ -39,6 +42,7 @@ import { type MouseEvent, useState } from "react";
 import { duplicateSelection, moveToLayer, openLink, toggleBend, toggleLinkPart, toggleLock } from "@/lib/actions";
 import { type Alignment, align, distribute, group, isGroup, tidyUp, ungroup } from "@/lib/arrange";
 import { toggleAudio } from "@/lib/audio";
+import { toggleColumn } from "@/lib/cards";
 import { beginEdit, deleteSelection, select, setDialog, useStore } from "@/lib/store";
 import { swatchOf } from "@/lib/style";
 import { type CanvasElement, canKeep, isColored } from "@/lib/types";
@@ -74,7 +78,16 @@ function ownActions(el: CanvasElement, playerId: string | null, playing: boolean
     return [{ label: "Open", name: "Open canvas", icon: ExternalLink, run: () => void visit({ canvasId: el.target }) }];
   }
   if (el.type === "todo" && !el.locked) {
-    return [{ label: "Dates", icon: CalendarDays, run: () => useStore.setState({ datingId: el.id }) }];
+    return [{ label: "Dates", icon: CalendarDays, run: () => useStore.setState({ dating: { id: el.id, index: Math.max(el.items.findIndex((item) => !item.done), 0) } }) }];
+  }
+  if (el.type === "image" && !el.animated && !el.locked) {
+    return [{ label: "Crop", name: "Crop and filters", icon: Crop, run: () => useStore.setState({ photoId: el.id }) }];
+  }
+  if (el.type === "countdown" && !el.locked) {
+    return [{ label: "Edit", name: "Edit countdown", icon: Pencil, run: () => beginEdit(el.id) }];
+  }
+  if (el.type === "frame" && !el.locked) {
+    return [{ label: "Column", name: "Keep in a column", icon: Columns3, on: !!el.stack, run: () => toggleColumn(el.id) }];
   }
   if (el.type === "arrow" && !el.locked) {
     return [

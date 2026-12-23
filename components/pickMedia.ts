@@ -1,4 +1,4 @@
-import { AUDIO_ACCEPT, IMAGE_ACCEPT, VIDEO_ACCEPT } from "@/lib/media";
+import { AUDIO_ACCEPT, IMAGE_ACCEPT, PDF_ACCEPT, VIDEO_ACCEPT } from "@/lib/media";
 import { Cancelled, canCapture, captureScreen } from "@/lib/screenshot";
 import { getState, setTool, toast, useStore } from "@/lib/store";
 import { addFiles } from "@/lib/workspace";
@@ -23,7 +23,7 @@ function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
   });
 }
 
-const ACCEPT = { image: IMAGE_ACCEPT, video: VIDEO_ACCEPT, audio: AUDIO_ACCEPT };
+const ACCEPT = { image: IMAGE_ACCEPT, video: VIDEO_ACCEPT, audio: AUDIO_ACCEPT, pdf: PDF_ACCEPT };
 
 /** The tool stays active until the file dialog closes. */
 export async function pickMedia(kind: keyof typeof ACCEPT) {

@@ -1,11 +1,13 @@
 import { type ComponentType, memo, useEffect, useState } from "react";
 import { Ellipse, Image as KonvaImage, Line, Path, Rect, Text } from "react-konva";
 import { db } from "@/lib/db";
+import { hasPictures, loadPicture } from "@/lib/emoji";
 import { intersects, visibleWorld } from "@/lib/geometry";
 import { cover, iconPlace, linkPicture, paint, paintLabels, paintOver, type Shape } from "@/lib/paint";
+import { cropOf, drawPhoto } from "@/lib/photo";
 import { nameOfCanvas, useStore } from "@/lib/store";
 import { fontStack, RADIUS, TILE, TILE_TEXT } from "@/lib/style";
-import { type CanvasElement, isMedia, type LinkElement, type MediaElement } from "@/lib/types";
+import { type CanvasElement, type EmojiElement, isMedia, type LinkElement, type MediaElement, type PhotoFilter } from "@/lib/types";
 import { useLook } from "./useLook";
 
 /** Larger images are drawn from a copy of this size until they are shown bigger. */
@@ -51,7 +53,7 @@ const ElementNode = memo(function ElementNode({ id }: { id: string }) {
   if (!el || !near) return null;
   return (
     <>
-      {!isMedia(el) ? <Painted el={el} editing={editing} /> : isLive(el) ? <Opening el={el} /> : <ImageNode el={el} />}
+      {el.type === "emoji" && hasPictures ? <Sticker el={el} /> : !isMedia(el) ? <Painted el={el} editing={editing} /> : isLive(el) ? <Opening el={el} /> : <ImageNode el={el} />}
       {el.labels && <Labels el={el} />}
     </>
   );
@@ -100,6 +102,8 @@ function Painted({ el, editing }: { el: CanvasElement; editing: boolean }) {
   const audio = useStore((s) => (s.audio?.id === el.id ? s.audio : undefined));
   // Cards of canvases are drawn again when their canvas gets another name.
   useStore(() => el.type === "board" && nameOfCanvas(el.target));
+  // And tasks when their time has come.
+  useStore((s) => el.type === "todo" && el.items.some((item) => item.time) && s.clock);
   const shapes = paint(editing && el.type === "arrow" ? { ...el, text: "" } : el, look, audio);
   const shown = !editing || el.type === "arrow" ? shapes : el.type === "text"
       ? []
@@ -123,6 +127,22 @@ const Shapes = ({ list }: { list: Shape[] }) =>
     return <Kind key={i} {...props} />;
   });
 
+/** The picture of an emoji. If it can't be loaded, the font of the system has one too. */
+function Sticker({ el }: { el: EmojiElement }) {
+  const [image, setImage] = useState<HTMLImageElement | null>();
+  const look = useLook();
+  useEffect(() => {
+    let current = true;
+    void loadPicture(el.emoji).then((picture) => current && setImage(picture));
+    return () => {
+      current = false;
+    };
+  }, [el.emoji]);
+  if (image === undefined) return null;
+  if (!image) return <Shapes list={paint(el, look)} />;
+  return <KonvaImage image={image} x={el.x} y={el.y} width={el.width} height={el.height} opacity={el.opacity ?? 1} />;
+}
+
 function LinkPicture({ el, assetId }: { el: LinkElement; assetId: string }) {
   const { image } = useBitmap(assetId, false);
   const box = linkPicture(el);
@@ -143,14 +163,14 @@ function LinkIcon({ el, src }: { el: LinkElement; src: string }) {
 
 function ImageNode({ el }: { el: MediaElement }) {
   const large = useStore(
-    (s) => Math.max(el.width, el.height) * s.viewport.zoom * devicePixelRatio > PREVIEW_SIZE,
+    (s) => Math.max(el.width / (el.crop?.width ?? 1), el.height / (el.crop?.height ?? 1)) * s.viewport.zoom * devicePixelRatio > PREVIEW_SIZE,
   );
-  const { image, missing } = useBitmap(el.assetId, large);
+  const { image, missing } = useBitmap(el.assetId, large, el.filter);
   const box = { x: el.x, y: el.y, width: el.width, height: el.height };
   return (
     <>
       {image ? (
-        <KonvaImage image={image} {...box} cornerRadius={RADIUS} opacity={el.opacity ?? 1} />
+        <KonvaImage image={image} {...(el.crop && { crop: cropOf(image, el.crop) })} {...box} cornerRadius={RADIUS} opacity={el.opacity ?? 1} />
       ) : (
         <Rect {...box} cornerRadius={RADIUS} fill={TILE} />
       )}
@@ -171,7 +191,7 @@ function ImageNode({ el }: { el: MediaElement }) {
 }
 
 /** Decodes an image off the main thread and frees it once it is no longer shown. */
-function useBitmap(assetId: string, large: boolean) {
+function useBitmap(assetId: string, large: boolean, filter?: PhotoFilter) {
   const [image, setImage] = useState<ImageBitmap | null>(null);
   const [missing, setMissing] = useState(false);
 
@@ -181,7 +201,7 @@ function useBitmap(assetId: string, large: boolean) {
       const asset = await db.assets.get(assetId);
       if (!asset) throw new Error("Missing asset");
       const scale = PREVIEW_SIZE / Math.max(asset.width, asset.height);
-      const bitmap =
+      let bitmap =
         large || scale >= 1
           ? await createImageBitmap(asset.blob)
           : await createImageBitmap(asset.blob, {
@@ -189,6 +209,11 @@ function useBitmap(assetId: string, large: boolean) {
               resizeHeight: Math.round(asset.height * scale),
               resizeQuality: "high",
             });
+      if (filter && !cancelled) {
+        const plain = bitmap;
+        bitmap = await createImageBitmap(drawPhoto(plain, { filter }));
+        plain.close();
+      }
       if (cancelled) bitmap.close();
       else setImage(bitmap);
     }
@@ -198,7 +223,7 @@ function useBitmap(assetId: string, large: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [assetId, large]);
+  }, [assetId, large, filter]);
 
   useEffect(() => () => image?.close(), [image]);
   return { image, missing };

@@ -33,7 +33,13 @@ in `npm run dev`, links stay plain.
 | Zoom | Ctrl/⌘ + scroll, pinch, or Ctrl/⌘ + `+` / `-` / `0` |
 | Add files | Drop or paste them, or press `I` image, `M` video, `U` audio |
 | Write | `N` note, `T` text, `K` to-do list, `G` table. In a list, every line is a task |
+| Emojis and stickers | `E`. Click one or drag it onto the canvas. Press long for skin tones. Packs for travel, study and work |
 | Draw | `R` shape, `A` arrow or line, `D` pencil or eraser, `F` frame |
+| Kanban board | `Q`. **Add card** at the foot of a column, then drag the card on. **Column** in the panel turns any frame into one |
+| Countdown | `C`. Counts the days until a date |
+| Voice note | The **⋯** menu of the tools. Records with the microphone, straight onto the canvas |
+| PDF | `P`, or drop it. Its pages become images in a frame, up to 40 |
+| Focus timer | Top right. 25 minutes of work, then 5 minutes of break |
 | Canvas inside a canvas | `B` adds a card. Double-click opens its canvas, the arrow in the bar leads back |
 | Link, screenshot | `L`, `S`. A pasted web address also becomes a link |
 | Edit text | Double-click, or Enter. On touch screens, tap a selected note |
@@ -41,8 +47,11 @@ in `npm run dev`, links stay plain.
 | Copy, cut, paste, duplicate | Ctrl/⌘ + C, X, V, D. Pasted text becomes a note |
 | Save an image, video or audio file | Ctrl/⌘ + S, or right-click |
 | Colour, line width, fill, opacity | **Colour** in the panel of the selected item. The last circle opens a picker for any colour |
+| Crop, filters | **Crop** in the panel of an image. The file itself stays as it is |
 | Bold, headings, lists, links in a note | The bar above the note while you write. It adds `**bold**`, `# `, `- ` and `[[links]]`, which show as formatting when you are done |
-| Dates for tasks | **Dates** in the panel of a to-do list. Today and late ones stand out |
+| Day and time for tasks | **Dates** in the panel of a to-do list, or click a date. Today and late ones stand out |
+| Repeat a task, get a reminder | Also in **Dates**. Ticking a repeating task moves it to its next day. Reminders need Kept to be open |
+| See the tasks of all canvases | **Upcoming tasks**, top right |
 | Labels | **Labels** in the panel. The search finds and filters by them |
 | Align, same spaces, tidy up | Select several items, then use the panel. Right-click on empty canvas tidies up all photos |
 | Group, ungroup | Ctrl/⌘ + G, Ctrl/⌘ + Shift + G |
@@ -82,7 +91,7 @@ Click the workspace name for the list of canvases. The export menu saves a canva
 as a PNG.
 
 Images: JPG, PNG, WebP, GIF. Videos: MP4, WebM, and MOV where the browser supports the codec.
-Audio: MP3, WAV, M4A, OGG, FLAC.
+Audio: MP3, WAV, M4A, OGG, FLAC. PDFs too.
 
 ## Use it with Claude
 
@@ -161,12 +170,14 @@ Pictures are drawn by the installed Chrome or Edge in the background. Claude can
 | `lib/tab-lock.ts` | Lets one tab edit at a time |
 | `components/Canvas.tsx` | Mouse, touch, wheel, drop and paste |
 | `lib/paint.ts` | What each item looks like, for the screen and for image export |
+| `lib/columns.ts`, `lib/cards.ts` | Columns that keep their cards in order, Kanban boards, countdowns |
+| `lib/emoji.ts`, `lib/photo.ts`, `lib/pdf.ts`, `lib/voice.ts`, `lib/focus.ts` | One file for each of these tools |
 | `lib/create.ts`, `lib/connect.ts` | Drawing new items, arrows that stick |
 | `components/ElementNodes.tsx` | Canvas drawing (React-Konva) |
 | `components/LiveMedia.tsx` | Videos and animated images |
 | `mcp/` | MCP server: `workspace.ts` reads the folder, `browser.ts` and `page.ts` make pictures |
 | `plugin/` | The built plugin for Claude Code. Made by `npm run build:mcp`, not edited by hand |
-| `scripts/` | Service worker generation and local server |
+| `scripts/` | Service worker generation, local server, and `build-extras.mjs`, which copies the emoji pictures and the PDF reader from their packages to `public/` |
 
 Videos are real `<video>` elements below the canvas. The canvas cuts an opening where a video
 belongs, so playback stays native and efficient while notes and images can still overlap it.
@@ -177,5 +188,9 @@ belongs, so playback stays native and efficient while notes and images can still
 npm test           # unit tests
 npm run test:e2e   # builds, then tests the real app (needs Google Chrome)
 ```
+
+Emoji pictures are [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft (MIT). iPhones, iPads and
+Macs show the Apple emojis of their own system instead; these are not part of Kept. PDFs are read with
+[PDF.js](https://github.com/mozilla/pdf.js) by Mozilla (Apache 2.0). Both are stored for offline use once you use them.
 
 Inter, Geist, DM Sans, Roboto and Plus Jakarta Sans are included under the SIL Open Font License, see `app/fonts/OFL.txt`.

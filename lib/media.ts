@@ -6,6 +6,8 @@ export const VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime,.mp4,.m4v,.web
 export const AUDIO_ACCEPT =
   "audio/*,.mp3,.wav,.m4a,.ogg,.oga,.opus,.flac,.weba";
 
+export const PDF_ACCEPT = "application/pdf,.pdf";
+
 export const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -78,19 +80,27 @@ function probe(url: string): Promise<Probe> {
     const video = document.createElement("video");
     const done = (act: () => void) => {
       clearTimeout(timeout);
-      video.onloadedmetadata = video.onerror = null;
+      video.onloadedmetadata = video.onseeked = video.onerror = null;
       act();
       video.removeAttribute("src");
       video.load();
     };
-    const timeout = setTimeout(() => done(() => reject(new Error("timeout"))), 20_000);
+    let timeout = setTimeout(() => done(() => reject(new Error("timeout"))), 20_000);
     video.preload = "metadata";
     video.muted = true;
-    video.onloadedmetadata = () =>
+    const finish = () =>
       done(() => {
         const duration = Number.isFinite(video.duration) ? video.duration : 0;
         resolve({ width: video.videoWidth, height: video.videoHeight, duration });
       });
+    video.onloadedmetadata = () => {
+      if (Number.isFinite(video.duration)) return finish();
+      // Recordings made in a browser only know their length once their end was visited.
+      clearTimeout(timeout);
+      timeout = setTimeout(finish, 3000);
+      video.onseeked = finish;
+      video.currentTime = 1e9;
+    };
     video.onerror = () => done(() => reject(new Error("decode")));
     video.src = url;
   });
@@ -102,7 +112,7 @@ export async function readMedia(file: File): Promise<{ asset: Asset; animated: b
     throw new MediaError(`“${file.name}” could not be read.`);
   });
   if (!found) {
-    throw new MediaError(`“${file.name}” isn’t supported. Use images, videos or audio files.`);
+    throw new MediaError(`“${file.name}” isn’t supported. Use images, videos, audio files or PDFs.`);
   }
   const url = URL.createObjectURL(file);
   try {

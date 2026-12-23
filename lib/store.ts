@@ -8,8 +8,9 @@ import {
   visibleWorld,
   zoomAt,
 } from "./geometry";
+import { columnChanges } from "./columns";
 import { followChanges } from "./connect";
-import { today } from "./dates";
+import { clock, today } from "./dates";
 import type { SaveStatus } from "./saver";
 import {
   type Appearance,
@@ -30,7 +31,8 @@ import {
 
 export const TOOLS = [
   "select", "note", "text", "todo", "table", "image", "video", "audio",
-  "shape", "arrow", "draw", "frame", "board", "link", "screenshot",
+  "shape", "arrow", "draw", "frame", "board", "link", "screenshot", "emoji",
+  "kanban", "countdown", "voice", "pdf",
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
@@ -99,13 +101,19 @@ type State = {
   /** The canvas card being added. */
   boarding: { at: Point } | null;
   /** The to-do list whose dates are being set. */
-  datingId: string | null;
+  dating: { id: string; index: number } | null;
+  /** The countdown being added or changed. */
+  counting: { id?: string; at: Point } | null;
+  /** The image being cropped. */
+  photoId: string | null;
   /** The part of a note that a link to another item goes into. */
   pointing: { id: string; start: number; end: number } | null;
   /** The canvases the user came through, for the way back. */
   trail: string[];
   /** The current day. */
   today: string;
+  /** The current time, such as "17:30". */
+  clock: string;
   linking: { id?: string; at: Point; field?: "title" | "caption" } | null;
   tool: Tool;
   options: ToolOptions;
@@ -115,7 +123,7 @@ type State = {
   widths: Partial<Record<LineTool, number>>;
   /** The link whose video is playing. */
   playerId: string | null;
-  dialog: "search" | "shortcuts" | "settings" | "trash" | "labels" | null;
+  dialog: "search" | "shortcuts" | "settings" | "trash" | "labels" | "upcoming" | null;
   importing: ImportSource | null;
   folder: FolderState | null;
   /** True while items are dragged or resized, or a selection box is drawn. */
@@ -151,10 +159,13 @@ export const initialState: State = {
   menu: null,
   linking: null,
   boarding: null,
-  datingId: null,
+  dating: null,
+  counting: null,
+  photoId: null,
   pointing: null,
   trail: [],
   today: today(),
+  clock: clock(),
   tool: "select",
   options: { shape: "rect", arrow: "arrow", draw: "pencil" },
   colors: {},
@@ -253,8 +264,19 @@ export function toUnsorted(els: CanvasElement[]): CanvasElement[] {
 export const nameOfCanvas = (id: string) =>
   id === UNSORTED_ID ? "Unsorted" : getState().canvases.find((c) => c.id === id)?.name;
 
+/** Puts the contents of columns in order. Returns how the other items it moved were before. */
+function tidyColumns(known: Changes): Changes {
+  const { elements } = getState();
+  const changes = followChanges(elements, columnChanges(elements, fitItems));
+  if (!Object.keys(changes).length) return {};
+  applyToStore(changes);
+  persist.elements(changes, false);
+  return Object.fromEntries(Object.keys(changes).filter((id) => !(id in known)).map((id) => [id, elements[id] ?? null]));
+}
+
 /** Records an undo step that leads from `before` to the current state. */
-export function recordHistory(before: Changes, trash = false, unsorted?: HistoryEntry["unsorted"]) {
+export function recordHistory(start: Changes, trash = false, unsorted?: HistoryEntry["unsorted"]) {
+  const before = { ...start, ...tidyColumns(start) };
   const { elements } = getState();
   const entry: HistoryEntry = { before: {}, after: {}, ...(trash && { trash }), ...(unsorted && { unsorted }) };
   for (const id in before) {
@@ -382,6 +404,8 @@ export function beginEdit(id: string) {
   const el = getState().elements[id];
   if (el?.locked) return;
   if (el?.type === "link") return set({ linking: { id, at: el } });
+  if (el?.type === "countdown") return set({ counting: { id, at: el } });
+  if (el?.type === "image" && !el.animated) return set({ photoId: id });
   if (!el || !["note", "text", "frame", "todo", "table", "arrow"].includes(el.type)) return;
   editOrigin = el;
   set({ editingId: id, selection: [id], tool: "select" });
@@ -511,11 +535,12 @@ export function toast(
   message: string,
   action?: Toast["action"],
   { duration = action ? 12_000 : 5000, untilChange = false } = {},
-) {
+): number {
   const id = ++toastId;
   // Only the latest three stay, so a bad batch of files never covers the canvas.
   set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message), { id, message, action, untilChange }].slice(-3) }));
   setTimeout(() => dismissToast(id), duration);
+  return id;
 }
 
 /** Withdraws offers to undo that would also undo what the user did since. */

@@ -1,12 +1,13 @@
 import { AudioLines, Globe, Inbox, Paperclip, Play, SquareArrowOutUpLeft, Trash2, X } from "lucide-react";
 import { type PointerEvent, useRef, useState } from "react";
-import { formatTime } from "@/lib/paint";
+import { countdownWords, formatTime } from "@/lib/paint";
 import { wordsOf } from "@/lib/rich";
 import { nameOfCanvas, useStore } from "@/lib/store";
 import { cardOf, paperOf } from "@/lib/style";
 import type { CanvasElement, Point } from "@/lib/types";
 import { addUnsortedText, deleteUnsorted, isOverPanel, placeUnsorted } from "@/lib/unsorted";
 import { hostOf } from "@/lib/url";
+import { EmojiGlyph } from "./EmojiGlyph";
 import { useAssetUrl } from "./LiveMedia";
 import { pickUnsorted } from "./pickMedia";
 import { KINDS } from "./TrashDialog";
@@ -242,6 +243,24 @@ function Card({ el }: { el: CanvasElement }) {
         <span className="tabular-nums" style={{ color: muted }}>
           {el.duration > 0 && formatTime(el.duration)}
         </span>
+      </div>
+    );
+  }
+  if (el.type === "emoji") {
+    return (
+      <div className="grid place-items-center bg-well p-3">
+        <EmojiGlyph emoji={el.emoji} size={56} />
+      </div>
+    );
+  }
+  if (el.type === "countdown") {
+    const { fill, ink, title } = cardOf(el, look);
+    return (
+      <div className="p-3" style={{ background: fill, color: ink }}>
+        <p className="truncate font-semibold">{el.title || "Countdown"}</p>
+        <p className="font-semibold" style={{ color: title }}>
+          {countdownWords(el, look.today).join(" ")}
+        </p>
       </div>
     );
   }

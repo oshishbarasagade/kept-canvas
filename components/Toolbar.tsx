@@ -3,12 +3,16 @@ import {
   Clapperboard,
   Ellipsis,
   Eraser,
+  FileText,
   Frame,
+  Hourglass,
   Image,
+  Kanban,
   LayoutDashboard,
   Link,
   ListTodo,
   type LucideIcon,
+  Mic,
   Minus,
   MonitorUp,
   MousePointer2,
@@ -16,6 +20,7 @@ import {
   Music,
   Pencil,
   RectangleHorizontal,
+  Smile,
   Spline,
   Square,
   StickyNote,
@@ -24,14 +29,17 @@ import {
 } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { LINE_WIDTHS, type LineTool, setTool, type Tool, type ToolOptions, useStore } from "@/lib/store";
+import { getState, LINE_WIDTHS, type LineTool, setTool, type Tool, type ToolOptions, useStore } from "@/lib/store";
 import { COLORED, type ColoredType } from "@/lib/types";
+import { startVoice } from "@/lib/voice";
+import { EmojiPanel } from "./EmojiPanel";
 import { pickMedia, takeScreenshot } from "./pickMedia";
 import { SelectionPanel } from "./SelectionPanel";
 import { Colors } from "./Swatch";
 import { useOnScreen } from "./useOnScreen";
 
-type ToolItem = { tool: Tool; label: string; key: string; icon: LucideIcon; run: () => void };
+/** `short` is the name in the menu, where there is little room. */
+type ToolItem = { tool: Tool; label: string; short?: string; key?: string; icon: LucideIcon; run: () => void };
 
 const pick = (tool: Tool) => () => setTool(tool);
 
@@ -42,6 +50,7 @@ const GROUPS: ToolItem[][] = [
     { tool: "note", label: "Add note", key: "N", icon: StickyNote, run: pick("note") },
     { tool: "text", label: "Add text", key: "T", icon: Type, run: pick("text") },
     { tool: "todo", label: "To-do list", key: "K", icon: ListTodo, run: pick("todo") },
+    { tool: "emoji", label: "Emojis", short: "Emoji", key: "E", icon: Smile, run: () => setTool(getState().tool === "emoji" ? "select" : "emoji") },
     { tool: "table", label: "Table", key: "G", icon: Table, run: pick("table") },
     { tool: "image", label: "Add image", key: "I", icon: Image, run: () => void pickMedia("image") },
     {
@@ -60,7 +69,7 @@ const GROUPS: ToolItem[][] = [
     { tool: "frame", label: "Frame", key: "F", icon: Frame, run: pick("frame") },
   ],
   [
-    { tool: "board", label: "Add canvas", key: "B", icon: LayoutDashboard, run: pick("board") },
+    { tool: "board", label: "Add canvas", short: "Canvas", key: "B", icon: LayoutDashboard, run: pick("board") },
     { tool: "link", label: "Add link", key: "L", icon: Link, run: pick("link") },
     {
       tool: "screenshot",
@@ -72,8 +81,16 @@ const GROUPS: ToolItem[][] = [
   ],
 ];
 const ALL = GROUPS.flat();
+/** These are always in the menu, so that the bar stays short. */
+const EXTRA: ToolItem[] = [
+  { tool: "kanban", label: "Kanban board", short: "Kanban", key: "Q", icon: Kanban, run: pick("kanban") },
+  { tool: "countdown", label: "Countdown", key: "C", icon: Hourglass, run: pick("countdown") },
+  // Without a key, so that nobody turns the microphone on by accident.
+  { tool: "voice", label: "Voice note", short: "Voice", icon: Mic, run: () => void startVoice() },
+  { tool: "pdf", label: "Open a PDF", short: "PDF", key: "P", icon: FileText, run: () => void pickMedia("pdf") },
+];
 
-export const TOOL_KEYS = new Map(ALL.map((t) => [t.key.toLowerCase(), t.run]));
+export const TOOL_KEYS = new Map([...ALL, ...EXTRA].flatMap((t) => (t.key ? [[t.key.toLowerCase(), t.run] as const] : [])));
 
 type Option<T> = { value: T; label: string; icon: LucideIcon };
 
@@ -119,11 +136,12 @@ function Toolbar() {
   const height = useStore((s) => s.screen.height);
 
   // Low windows have no room for all tools. The last ones move into a menu.
-  const room = height ? Math.floor((height - SURROUNDINGS) / SPACE[density]) : ALL.length;
-  const count = room >= ALL.length ? ALL.length : Math.max(room - 1, 3);
+  const room = height ? Math.floor((height - SURROUNDINGS) / SPACE[density]) : ALL.length + 1;
+  // One place is for the menu itself.
+  const count = Math.min(ALL.length, Math.max(room - 1, 3));
   const shown = new Set(ALL.slice(0, count));
   const groups = GROUPS.map((g) => g.filter((t) => shown.has(t))).filter((g) => g.length);
-  const hidden = ALL.slice(count);
+  const hidden = [...ALL.slice(count), ...EXTRA];
 
   return (
     <div
@@ -140,7 +158,8 @@ function Toolbar() {
           ))}
         </div>
       ))}
-      {hidden.length > 0 && <MoreTools items={hidden} active={active} />}
+      <MoreTools items={hidden} active={active} />
+      {active === "emoji" && <EmojiPanel />}
     </div>
   );
 }
@@ -164,7 +183,7 @@ function ToolButton({ item, active }: { item: ToolItem; active: boolean }) {
         className={`tool-button has-tip ${active ? "is-active" : ""}`}
       >
         <Icon size={18} strokeWidth={1.6} />
-        {!(active && hasColors(tool)) && (
+        {!(active && (hasColors(tool) || tool === "emoji")) && (
           <span className="tip top-1/2 left-full ml-3.5 -translate-y-1/2" aria-hidden>
             {label} <kbd>{key}</kbd>
           </span>
@@ -294,11 +313,13 @@ function MoreTools({ items, active }: { items: ToolItem[]; active: Tool }) {
       </button>
       {open && (
         <div className="absolute bottom-0 left-full ml-3 grid w-max animate-enter grid-cols-4 gap-1 rounded-[14px] bg-raised p-2 shadow-panel">
-          {items.map(({ tool, label, icon: Icon, run }) => (
+          {items.map(({ tool, label, short, key, icon: Icon, run }) => (
             <button
               key={tool}
               type="button"
               aria-label={label}
+              aria-keyshortcuts={key}
+              title={key ? `${label} (${key})` : label}
               onMouseDown={keepFocus}
               onClick={() => {
                 setOpen(false);
@@ -307,7 +328,7 @@ function MoreTools({ items, active }: { items: ToolItem[]; active: Tool }) {
               className="flex h-14 w-[66px] flex-col items-center justify-center gap-1.5 rounded-[10px] text-[calc(11px*var(--text))] text-muted transition-colors hover:bg-hover hover:text-ink"
             >
               <Icon size={17} strokeWidth={1.6} />
-              {tool === "board" ? "Canvas" : tool.charAt(0).toUpperCase() + tool.slice(1)}
+              {short ?? tool.charAt(0).toUpperCase() + tool.slice(1)}
             </button>
           ))}
         </div>

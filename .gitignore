@@ -6,3 +6,5 @@ playwright-report
 *.tsbuildinfo
 next-env.d.ts
 mcp/dist
+public/emoji
+public/pdf

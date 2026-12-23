@@ -78,7 +78,10 @@ export async function showTools(page: Page) {
 /** The tools make room for the actions while something is selected. */
 export async function tool(page: Page, name: string) {
   await showTools(page);
-  await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name }).click();
+  const button = page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name });
+  // Some are in the menu, more of them in low windows.
+  if (!(await button.isVisible())) await page.getByRole("button", { name: "More tools" }).click();
+  await button.or(page.getByRole("button", { name, exact: true })).first().click();
 }
 
 export async function addNote(page: Page, x: number, y: number, text: string) {

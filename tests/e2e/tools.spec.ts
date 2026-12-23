@@ -17,9 +17,14 @@ test("the toolbar has all tools", async ({ page }) => {
     .getByRole("button")
     .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
   expect(names).toEqual([
-    "Select", "Add note", "Add text", "To-do list", "Table", "Add image", "Add video", "Add audio",
-    "Shape", "Arrow", "Draw", "Frame", "Add canvas", "Add link", "Screenshot",
+    "Select", "Add note", "Add text", "To-do list", "Emojis", "Table", "Add image", "Add video", "Add audio",
+    "Shape", "Arrow", "Draw", "Frame", "Add canvas", "More tools",
   ]);
+  await page.getByRole("button", { name: "More tools" }).click();
+  for (const name of ["Add link", "Screenshot", "Kanban board", "Countdown", "Voice note", "Open a PDF"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
   // Neither the full nor the shortened toolbar reaches the trash below it.
   for (const height of [800, 760, 640]) {
     await page.setViewportSize({ width: 1280, height });

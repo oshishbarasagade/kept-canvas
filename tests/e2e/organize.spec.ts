@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addNote, drag, drop, expect, openCanvas, readStore, saved, showTools, test, tool } from "./helpers";
+import { addNote, drag, drop, expect, newCanvas, openCanvas, readStore, saved, showTools, test, tool } from "./helpers";
 
 const items = async (page: Page) => {
   await saved(page);
@@ -124,24 +124,103 @@ test("a link in a note leads to an item on another canvas, and back", async ({ p
   await expect(page.getByRole("button", { name: /^Back to My/ })).toHaveCount(0);
 });
 
-test("tasks get dates", async ({ page }) => {
+test("tasks get a day and a time", async ({ page }) => {
   await tool(page, "To-do list");
   await page.mouse.click(600, 400);
   await page.keyboard.type("Pay rent\nCall");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Dates" }).click();
-  await page.getByRole("button", { name: "Pay rent: Today" }).click();
-  await page.getByLabel("Date for Call").fill("2031-05-04");
-  await page.getByRole("button", { name: "Done" }).click();
-  const [list] = await items(page);
+  const dialog = page.getByRole("dialog", { name: "Dates" });
+  await dialog.getByRole("button", { name: "Today", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Call/ }).click();
+  await dialog.getByRole("button", { name: "Next month" }).click();
+  await dialog.getByRole("button", { name: "Choose time" }).click();
+  await dialog.getByRole("button", { name: "PM", exact: true }).click();
+  await dialog.getByRole("group", { name: "Hour" }).getByRole("button", { name: "5", exact: true }).click();
+  await dialog.getByRole("group", { name: "Minute" }).getByRole("button", { name: "30" }).click();
+  await dialog.getByRole("button", { name: "One minute later" }).click();
+  await dialog.getByRole("button", { name: "One minute earlier" }).click();
+  await dialog.getByRole("button", { name: "Calendar" }).click();
   const now = await page.evaluate(() => new Date().toLocaleDateString("sv"));
+  // A time without a day means today, which the calendar then shows.
+  await expect(dialog.locator(`[data-day="${now}"]`)).toHaveAttribute("aria-pressed", "true");
+  await dialog.locator(`[data-day="${now}"]`).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const week = await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toLocaleDateString("sv");
+  });
+  const [list] = await items(page);
   expect(list.items).toEqual([
     { text: "Pay rent", done: false, due: now },
-    { text: "Call", done: false, due: "2031-05-04" },
+    { text: "Call", done: false, due: week, time: "17:30" },
   ]);
-  // A click on the date opens the dates again.
-  await page.mouse.click(list.x + list.width - 40, list.y + 28);
-  await expect(page.getByRole("dialog", { name: "Dates" })).toBeVisible();
+  // A click on a date opens it again.
+  await page.mouse.click(list.x + list.width - 40, list.y + 54);
+  await expect(dialog.getByRole("heading", { name: "Call" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove time" }).click();
+  await dialog.getByRole("button", { name: "Remove date" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  expect((await items(page))[0].items[1]).toEqual({ text: "Call", done: false });
+});
+
+test("a repeating task comes back, reminds, and shows up in the list of all tasks", async ({ page }) => {
+  const at = (time: string, days = 0) => {
+    const date = new Date(2027, 0, 4 + days);
+    return new Date(`${date.toLocaleDateString("sv")}T${time}`);
+  };
+  await page.clock.setSystemTime(at("10:00"));
+  await page.reload();
+  await tool(page, "To-do list");
+  await page.mouse.click(600, 400);
+  await page.keyboard.type("Water plants\nSome day");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Dates" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dates" });
+  await dialog.getByRole("button", { name: "12 PM" }).click();
+  await dialog.getByLabel("Repeat").selectOption("day");
+  await dialog.getByLabel("Reminder").selectOption("10");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await saved(page);
+
+  await page.clock.setSystemTime(at("11:50:05"));
+  await expect(page.getByText("Water plants: Today, 12:00 PM")).toBeVisible({ timeout: 10_000 });
+  // Only once.
+  await page.reload();
+  await expect(page.getByTestId("canvas")).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(page.getByText("Water plants: Today")).toHaveCount(0);
+
+  // The box on the canvas moves the task to tomorrow.
+  const [list] = await items(page);
+  await page.mouse.click(list.x + 22, list.y + 28);
+  await expect(page.getByText("Done. Next: Tomorrow, 12:00 PM")).toBeVisible();
+  expect((await items(page))[0].items[0]).toEqual({
+    text: "Water plants", done: false, due: "2027-01-05", time: "12:00", repeat: "day", remind: 10,
+  });
+
+  // A reminder that came while the app was closed follows. The list works from another canvas too.
+  await newCanvas(page);
+  await saved(page);
+  await page.clock.setSystemTime(at("13:00", 1));
+  await page.reload();
+  await expect(page.getByText("Water plants: Today, 12:00 PM")).toBeVisible();
+  await page.getByRole("button", { name: "Upcoming tasks" }).click();
+  const upcoming = page.getByRole("dialog", { name: "Upcoming tasks" });
+  await expect(upcoming.getByRole("region", { name: "Overdue" })).toContainText("Water plants");
+  await upcoming.getByRole("checkbox", { name: "Done: Water plants" }).click();
+  await expect(upcoming.getByRole("region", { name: "Tomorrow" })).toContainText("Water plants");
+  await upcoming.getByRole("checkbox", { name: "Done: Some day" }).click();
+  await expect(upcoming.getByRole("checkbox", { name: "Done: Some day" })).toBeChecked();
+  expect((await items(page)).find((el) => el.type === "todo").items).toMatchObject([
+    { done: false, due: "2027-01-06" },
+    { text: "Some day", done: true },
+  ]);
+  await upcoming.getByRole("button", { name: /^Water plants/ }).click();
+  await expect(page.getByTestId("canvas-name")).toHaveText("My Canvas");
 });
 
 test("a card opens a canvas inside the canvas", async ({ page }) => {

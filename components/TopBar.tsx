@@ -1,8 +1,9 @@
-import { ArrowLeft, Download, Image, Redo2, Search, Settings, Share, Undo2, Upload } from "lucide-react";
+import { ArrowLeft, CalendarCheck2, Download, Image, Redo2, Search, Settings, Share, Undo2, Upload } from "lucide-react";
 import { useState } from "react";
 import { isApple } from "@/lib/platform";
 import { redo, setDialog, toast, undo, useStore } from "@/lib/store";
 import { cameFrom, exportBackup, exportImage, goBack, retrySave } from "@/lib/workspace";
+import { FocusTimer } from "./FocusTimer";
 import { pickBackup } from "./pickMedia";
 import { Popover, TipBelow } from "./Popover";
 import { WorkspaceMenu } from "./WorkspaceMenu";
@@ -29,6 +30,16 @@ export function TopBar() {
             Search <kbd>{isApple ? "⌘F" : "Ctrl F"}</kbd>
           </TipBelow>
         </button>
+        <button
+          type="button"
+          aria-label="Upcoming tasks"
+          className="icon-button has-tip relative"
+          onClick={() => setDialog("upcoming")}
+        >
+          <CalendarCheck2 size={16.5} strokeWidth={1.6} />
+          <TipBelow>Upcoming tasks</TipBelow>
+        </button>
+        <FocusTimer />
         <BackupMenu />
         <button
           type="button"

@@ -19,7 +19,7 @@ const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-d
 export const typeName = (type: CanvasElement["type"]) => TYPE_NAMES[type] ?? type;
 
 export const TYPES = [
-  "note", "text", "todo", "image", "video", "audio", "link", "frame", "table", "board", "shape", "arrow", "draw",
+  "note", "text", "todo", "image", "video", "audio", "link", "frame", "table", "board", "shape", "arrow", "draw", "emoji", "countdown",
 ] as const satisfies CanvasElement["type"][];
 
 /** "3 notes, 1 video" */
@@ -32,7 +32,7 @@ export function countTypes(elements: CanvasElement[]) {
 }
 
 export const taskLine = (item: TodoItem) =>
-  `[${item.done ? "x" : " "}] ${item.text}${item.due ? ` (due ${item.due})` : ""}`;
+  `[${item.done ? "x" : " "}] ${item.text}${item.due ? ` (due ${item.due}${item.time ? ` ${item.time}` : ""}${item.repeat ? `, repeats: ${item.repeat}` : ""})` : ""}`;
 
 function label(ws: Workspace, id: string | undefined) {
   const el = id && ws.elements.find((e) => e.id === id);
@@ -60,6 +60,8 @@ export function describe(ws: Workspace, el: CanvasElement): string {
       ...(el.type === "audio" ? (el.duration ? [formatTime(el.duration)] : []) : [`${media.width}×${media.height}`]),
       formatSize(media.size),
       ...("animated" in el && el.animated ? ["animated"] : []),
+      ...("crop" in el && el.crop ? ["cropped on the canvas"] : []),
+      ...("filter" in el && el.filter ? [`filter: ${el.filter}`] : []),
     ];
     const title = el.type === "audio" && el.name !== media.name.replace(/\.[^.]+$/, "") ? `“${el.name}”, ` : "";
     return `${head}: ${title}${media.name} (${facts.join(", ")})\n    file: ${media.file}`;
@@ -74,6 +76,9 @@ export function describe(ws: Workspace, el: CanvasElement): string {
     const canvas = ws.canvases.find((c) => c.id === el.target);
     return `${head}${color}: ${canvas ? `opens the canvas “${canvas.name}” [${shortId(canvas.id)}]` : "its canvas was deleted"}`;
   }
+  if (el.type === "emoji") return `${head}: ${el.emoji} ${el.name}`;
+  if (el.type === "countdown") return `${head}${color}: ${el.title || "Countdown"}, until ${el.date}`;
+  if (el.type === "frame" && el.stack) return `- column [${shortId(el.id)}]${lock}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "frame") return `${head}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "arrow") {
     const word = el.head ? "→" : "—";

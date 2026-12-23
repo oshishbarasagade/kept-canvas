@@ -1,0 +1,54 @@
+import { COLUMN, nextInColumn } from "./columns";
+import { COUNTDOWN, fit, NOTE } from "./measure";
+import { commit, createAndEdit, getState, select, topZ, toolColor } from "./store";
+import type { CountdownElement, FrameElement, NoteColor, Point } from "./types";
+
+const COLUMNS: [title: string, color: NoteColor][] = [["To do", "sky"], ["Doing", "sand"], ["Done", "sage"]];
+
+/** Three columns side by side, behind everything that is there. */
+export function addKanban(at: Point) {
+  const { elements, canvasId } = getState();
+  const step = COLUMN.width + 20;
+  const z = Object.values(elements).reduce((min, el) => Math.min(min, el.z), 1) - COLUMNS.length;
+  const height = 320;
+  const columns = COLUMNS.map(([title, color], i): FrameElement => ({
+    id: crypto.randomUUID(), canvasId, type: "frame", title, color, stack: true, z: z + i,
+    x: at.x + (i - 1) * step - COLUMN.width / 2, y: at.y - height / 2, width: COLUMN.width, height,
+  }));
+  commit(Object.fromEntries(columns.map((el) => [el.id, el])), { immediate: true });
+  select(columns.map((el) => el.id));
+}
+
+/** A new note at the end of a column, ready to be written. */
+export function addCard(column: FrameElement) {
+  const { canvasId, elements } = getState();
+  createAndEdit(
+    fit({
+      id: crypto.randomUUID(), canvasId, type: "note", text: "", z: topZ() + 1,
+      ...nextInColumn(column, Object.values(elements)), width: column.width - COLUMN.padding * 2, height: NOTE.padding * 2,
+    }),
+  );
+}
+
+/** Turns a frame into a column, or back into a normal frame. */
+export function toggleColumn(id: string) {
+  const el = getState().elements[id];
+  if (el?.type !== "frame" || el.locked) return;
+  const { stack, ...plain } = el;
+  commit({ [id]: stack ? plain : { ...el, stack: true } });
+}
+
+export function addCountdown(title: string, date: string, at: Point) {
+  const { width, height } = COUNTDOWN;
+  const el: CountdownElement = {
+    id: crypto.randomUUID(), canvasId: getState().canvasId, type: "countdown", title, date, z: topZ() + 1,
+    x: at.x - width / 2, y: at.y - height / 2, width, height, ...toolColor("countdown"),
+  };
+  commit({ [el.id]: el }, { immediate: true });
+  select([el.id]);
+}
+
+export function changeCountdown(id: string, title: string, date: string) {
+  const el = getState().elements[id];
+  if (el?.type === "countdown" && !el.locked) commit({ [id]: { ...el, title, date } });
+}

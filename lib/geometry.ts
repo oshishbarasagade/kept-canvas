@@ -41,6 +41,8 @@ export const intersects = (a: Rect, b: Rect) =>
 export const contains = (r: Rect, p: Point) =>
   p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
 
+export const boxOf = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height });
+
 export const centerOf = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
 export function boundsOf(rects: Rect[]): Rect | null {

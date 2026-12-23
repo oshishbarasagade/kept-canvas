@@ -54,7 +54,18 @@ export type MediaElement = ElementBase & {
   assetId: string;
   /** Animated images are played by the browser instead of drawn on the canvas. */
   animated?: boolean;
+  /** The part of an image that shows, in shares of its size from 0 to 1. The file stays whole. */
+  crop?: Rect;
+  filter?: PhotoFilter;
 };
+
+export const PHOTO_FILTERS = ["vivid", "warm", "cool", "fade", "mono", "noir", "sepia"] as const;
+export type PhotoFilter = (typeof PHOTO_FILTERS)[number];
+
+/** An emoji as a sticker. `name` is what it is called in English, such as "red heart". */
+export type EmojiElement = ElementBase & { type: "emoji"; emoji: string; name: string };
+/** Counts the days until a day such as "2027-01-31". */
+export type CountdownElement = ElementBase & { type: "countdown"; title: string; date: string; color?: Color };
 
 export type AudioElement = ElementBase & {
   type: "audio";
@@ -99,12 +110,30 @@ export type DrawElement = ElementBase & {
   color?: Color;
 };
 
-export type FrameElement = ElementBase & { type: "frame"; title: string; color?: Color; fill?: number };
+export type FrameElement = ElementBase & {
+  type: "frame";
+  title: string;
+  color?: Color;
+  fill?: number;
+  /** Keeps its contents in a column, one below the other. */
+  stack?: true;
+};
+export const REPEATS = ["day", "weekdays", "week", "month"] as const;
+/** How many minutes before its time a task reminds. */
+export const REMINDERS = [0, 10, 60, 1440] as const;
+
 export type TodoItem = {
   text: string;
   done: boolean;
   /** A day such as "2027-01-31". */
   due?: string;
+  /** A time on that day such as "17:30". */
+  time?: string;
+  /** Ticking the task moves it to the next of these days instead. */
+  repeat?: (typeof REPEATS)[number];
+  /** The day of the month it is really meant for, such as 31, while `due` is in a shorter month. */
+  monthDay?: number;
+  remind?: (typeof REMINDERS)[number];
 };
 export type TodoElement = ElementBase & { type: "todo"; items: TodoItem[]; color?: Color };
 
@@ -148,7 +177,9 @@ export type CanvasElement =
   | LinkElement
   | TodoElement
   | TableElement
-  | BoardElement;
+  | BoardElement
+  | EmojiElement
+  | CountdownElement;
 
 export type AssetKind = "image" | "video" | "audio";
 
@@ -228,7 +259,7 @@ export const isMedia = (el: CanvasElement): el is MediaElement =>
 export const isFile = (el: CanvasElement): el is MediaElement | AudioElement => isMedia(el) || el.type === "audio";
 
 /** Items that make sense on their own, without a canvas around them. */
-export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link", "table", "board"].includes(el.type);
+export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link", "table", "board", "emoji", "countdown"].includes(el.type);
 
 /** Items that need a stored file, which includes the pictures of links. */
 export const hasAsset = (
@@ -239,7 +270,7 @@ export const hasAsset = (
 /** An item deleted by the user, which can still be brought back. */
 export type TrashRow = { id: string; deletedAt: number; element: CanvasElement };
 
-export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio", "table", "board"] as const;
+export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio", "table", "board", "countdown"] as const;
 export type ColoredType = (typeof COLORED)[number];
 export type ColoredElement = Extract<CanvasElement, { type: ColoredType }>;
 export const isColored = (el: CanvasElement): el is ColoredElement => COLORED.includes(el.type as ColoredType);
@@ -248,7 +279,8 @@ export const isColored = (el: CanvasElement): el is ColoredElement => COLORED.in
 export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
-  if (el.type === "frame") return el.title;
+  if (el.type === "frame" || el.type === "countdown") return el.title;
+  if (el.type === "emoji") return `${el.emoji} ${el.name}`;
   if (el.type === "table") return el.cells.map((row) => row.join("\t")).join("\n");
   if (el.type === "arrow") return el.text ?? "";
   if (el.type === "link") return [el.title || el.preview?.title, el.caption, el.url].filter(Boolean).join(" ");

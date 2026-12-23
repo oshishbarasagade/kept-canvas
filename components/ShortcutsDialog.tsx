@@ -9,7 +9,10 @@ const GROUPS: [string, [string, string][]][] = [
     [
       ["Select", "V"],
       ["Note, text, to-do", "N  T  K"],
+      ["Emojis", "E"],
       ["Table, canvas", "G  B"],
+      ["Kanban, countdown", "Q  C"],
+      ["Open a PDF", "P"],
       ["Image, video, audio", "I  M  U"],
       ["Shape, arrow", "R  A"],
       ["Draw, frame", "D  F"],

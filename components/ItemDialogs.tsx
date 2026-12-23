@@ -1,8 +1,7 @@
 import { FileText, LayoutDashboard, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { linkNote, setDue, toggleLabel } from "@/lib/actions";
-import { dayOf } from "@/lib/dates";
+import { linkNote, toggleLabel } from "@/lib/actions";
 import { wordsOf } from "@/lib/rich";
 import { beginEdit, nameOfCanvas, useStore } from "@/lib/store";
 import { PAPER } from "@/lib/style";
@@ -134,57 +133,6 @@ export function PointDialog() {
         ))}
         {!found.length && <li className="px-2.5 py-2 text-muted">Nothing found</li>}
       </ul>
-    </Dialog>
-  );
-}
-
-/** Dates for the tasks of a list. */
-export function DatesDialog() {
-  const id = useStore((s) => s.datingId)!;
-  const el = useStore((s) => s.elements[id]);
-  const now = useStore((s) => s.today);
-  const close = () => useStore.setState({ datingId: null });
-  if (el?.type !== "todo") return null;
-  const tomorrow = new Date(`${now}T12:00`);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const quick: [string, string][] = [
-    ["Today", now],
-    ["Tomorrow", dayOf(tomorrow)],
-  ];
-  return (
-    <Dialog label="Dates" onClose={close} className="m-auto w-[480px] p-5">
-      <h2 className={HEADING}>Dates</h2>
-      <ul className="mt-3 flex max-h-[min(420px,60dvh)] flex-col gap-1 overflow-y-auto">
-        {el.items.map((item, i) => (
-          <li key={i} className="flex min-h-10 flex-wrap items-center gap-x-2">
-            <span className={`min-w-[120px] flex-1 truncate ${item.done ? "line-through opacity-50" : ""}`}>{item.text}</span>
-            {quick.map(([name, day]) => (
-              <button
-                key={name}
-                type="button"
-                aria-label={`${item.text}: ${name}`}
-                aria-pressed={item.due === day}
-                onClick={() => setDue(id, i, item.due === day ? "" : day)}
-                className="h-7 rounded-[8px] px-2 text-muted transition-colors hover:bg-hover hover:text-ink aria-pressed:bg-tint/[0.13] aria-pressed:text-ink"
-              >
-                {name}
-              </button>
-            ))}
-            <input
-              type="date"
-              aria-label={`Date for ${item.text}`}
-              value={item.due ?? ""}
-              onChange={(event) => setDue(id, i, event.target.value)}
-              className={`${FIELD} !h-8 !w-[136px] !px-2 [color-scheme:light_dark]`}
-            />
-          </li>
-        ))}
-      </ul>
-      <div className="mt-4 flex justify-end">
-        <button type="button" onClick={close} className={MAIN}>
-          Done
-        </button>
-      </div>
     </Dialog>
   );
 }

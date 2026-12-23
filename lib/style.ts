@@ -143,7 +143,7 @@ export function frameOf(el: { color?: Color; fill?: number }, look: Look) {
 
 /** Colour of a swatch for the given kind of item. */
 export const swatchOf = (type: ColoredType, color: Color, look: Look) =>
-  type === "link" || type === "audio" || type === "board"
+  type === "link" || type === "audio" || type === "board" || type === "countdown"
     ? cardOf({ color }, look).fill
     : type === "note" || type === "todo" || type === "table"
       ? isHex(color) ? color : PAPER[color].fill

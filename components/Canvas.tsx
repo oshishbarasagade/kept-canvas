@@ -1,9 +1,11 @@
 import { type CSSProperties, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { Layer, Stage } from "react-konva";
-import { openLink } from "@/lib/actions";
+import { openLink, tickTask } from "@/lib/actions";
 import { seekAudio, toggleAudio } from "@/lib/audio";
 import { forgetCopied, onCopyEvent, pasteFrom } from "@/lib/clipboard";
+import { addCard, addKanban } from "@/lib/cards";
+import { columnFoot } from "@/lib/columns";
 import { beginCreation, type Creation, isDrawingTool } from "@/lib/create";
 import { withContents, withGroups } from "@/lib/frames";
 import { boundsOf, contains, intersects, snap, toScreen, toWorld, visibleWorld, zoomAt } from "@/lib/geometry";
@@ -40,8 +42,8 @@ const SNAP_DISTANCE = 6;
 /** How close to a thin line a click still counts, on screen. */
 const REACH = { mouse: 6, touch: 14 };
 
-type PlaceTool = "note" | "text" | "todo" | "link" | "table" | "board";
-const PLACE_TOOLS: string[] = ["note", "text", "todo", "link", "table", "board"] satisfies PlaceTool[];
+type PlaceTool = "note" | "text" | "todo" | "link" | "table" | "board" | "kanban" | "countdown";
+const PLACE_TOOLS: string[] = ["note", "text", "todo", "link", "table", "board", "kanban", "countdown"] satisfies PlaceTool[];
 
 type Gesture =
   | { kind: "pan"; start: Point; viewport: Viewport }
@@ -73,12 +75,12 @@ function cardAction(el: CanvasElement, p: Point): (() => void) | null {
   }
   if (el.type === "todo") {
     if (el.locked) return null;
-    if (dueHit(el, p)) return () => useStore.setState({ datingId: el.id });
+    const dated = dueHit(el, p);
+    if (dated >= 0) return () => useStore.setState({ dating: { id: el.id, index: dated } });
     const index = todoHit(el, p);
-    if (index < 0) return null;
-    const items = el.items.map((item, i) => (i === index ? { ...item, done: !item.done } : item));
-    return () => commit({ [el.id]: { ...el, items } });
+    return index < 0 ? null : () => tickTask(el.id, index);
   }
+  if (el.type === "frame") return el.stack && !el.locked && contains(columnFoot(el), p) ? () => addCard(el) : null;
   if (el.type !== "audio") return null;
   const part = audioHit(el, p);
   if (part === null) return null;
@@ -99,6 +101,11 @@ function loosen(el: CanvasElement, moving: Set<string>): CanvasElement {
 function place(tool: PlaceTool, at: Point) {
   if (tool === "board") return useStore.setState({ boarding: { at }, tool: "select" });
   if (tool === "link") return useStore.setState({ linking: { at }, tool: "select" });
+  if (tool === "countdown") return useStore.setState({ counting: { at }, tool: "select" });
+  if (tool === "kanban") {
+    useStore.setState({ tool: "select" });
+    return addKanban(at);
+  }
   const id = crypto.randomUUID();
   const z = topZ() + 1;
   const { canvasId } = getState();
@@ -353,6 +360,8 @@ export function Canvas() {
     if (event.button === 1 || (event.button === 0 && space)) return startPan(p);
     if (event.button !== 0) return;
 
+    // The panel with the emojis makes room for the canvas.
+    if (getState().tool === "emoji") useStore.setState({ tool: "select" });
     const { selection, viewport, tool: current } = getState();
     if (isDrawingTool(current)) {
       const creation = beginCreation(current, toWorld(p, viewport));
@@ -492,8 +501,8 @@ export function Canvas() {
       const action = follow ? () => openLink(hit.url) : cardAction(hit, toWorld(p, viewport));
       if (action) {
         select([id]);
-        action();
-        return finishGesture();
+        finishGesture();
+        return action();
       }
       const now = performance.now();
       const doubled = lastTap.current.id === id && now - lastTap.current.time < 400;

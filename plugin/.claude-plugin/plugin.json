@@ -1,7 +1,7 @@
 {
   "name": "kept",
   "displayName": "Kept",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Lets Claude read your Kept canvases and add to them: notes, to-dos, images and videos.",
   "author": {
     "name": "Kept",

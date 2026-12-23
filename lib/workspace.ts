@@ -1,3 +1,5 @@
+import { today } from "./dates";
+import { tick } from "./todo";
 import { type Backup, backupFileName, createBackup, type RestoreMode, restoreBackup } from "./backup";
 import {
   db,
@@ -13,6 +15,7 @@ import { AUDIO } from "./media";
 import { BOARD, fit } from "./measure";
 import { centerOf, fitRect, layoutAround, toWorld } from "./geometry";
 import { EXTENSIONS, initialSize, MediaError, readMedia } from "./media";
+import { editedFile } from "./photo";
 import { createSaver } from "./saver";
 import {
   animateViewport,
@@ -52,7 +55,7 @@ import {
   type TrashRow,
   type Point,
   UNSORTED_CANVAS,
-  UNSORTED_ID,
+  UNSORTED_ID, type TodoElement, type TodoItem,
 } from "./types";
 
 const FULL = "Your browser’s storage is full. Delete some media, empty the trash and try again.";
@@ -314,6 +317,32 @@ export async function goToElement(el: CanvasElement) {
   animateViewport({ zoom, x: screen.width / 2 - c.x * zoom, y: screen.height / 2 - c.y * zoom }, 280);
 }
 
+export type Task = { el: TodoElement; index: number; item: TodoItem };
+
+/** Every open task, of all canvases. */
+export async function openTasks(): Promise<Task[]> {
+  const { canvasId, elements } = getState();
+  const others = await db.elements.where("canvasId").notEqual(canvasId).toArray();
+  return [...Object.values(elements), ...others].flatMap((el) =>
+    el.type === "todo" ? el.items.flatMap((item, index) => (item.done || !item.text.trim() ? [] : [{ el, index, item }])) : [],
+  );
+}
+
+/** Ticks or unticks a task on any canvas. Null if it is no longer there. */
+export async function tickAnywhere({ el, index, item }: Task): Promise<Task | null> {
+  let changed: Task | null = null;
+  await changeCanvas(el.canvasId, [], (current) => {
+    const now = current[el.id];
+    const found = now?.type === "todo" && !now.locked && now.items[index];
+    if (!found || found.text !== item.text || found.done !== item.done) return [];
+    const next = tick(found, today());
+    const list = fit({ ...now, items: now.items.map((old, i) => (i === index ? next : old)) });
+    changed = { el: list, index, item: next };
+    return [list];
+  });
+  return changed;
+}
+
 /** Notes, texts and everything with a label, of all canvases. */
 export async function allTexts() {
   endEdit();
@@ -396,6 +425,14 @@ export async function addFiles(files: File[], at: Point | "unsorted" = screenCen
   const center = keep ? { x: 0, y: 0 } : toWorld(at, getState().viewport);
   endEdit();
 
+  const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  const documents = files.filter(isPdf);
+  if (documents.length) {
+    await addDocuments(documents, keep, center);
+    files = files.filter((file) => !isPdf(file));
+    if (!files.length) return;
+  }
+
   await saver.track(async () => {
     const results = await Promise.allSettled(files.map(readMedia));
     const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason as Error] : []));
@@ -442,6 +479,22 @@ export async function addFiles(files: File[], at: Point | "unsorted" = screenCen
     else for (const e of errors) toast(e instanceof MediaError ? e.message : "A file couldn’t be added.");
   });
 
+  void requestPersistence();
+  void warnIfNearlyFull();
+}
+
+/** Adds the pages of PDFs as images. On a canvas, each PDF gets a frame of its own. */
+async function addDocuments(files: File[], keep: boolean, center: Point) {
+  const { addPdf, pagesOf } = await import("./pdf");
+  for (const [i, file] of files.entries()) {
+    try {
+      if (keep) await addFiles(await pagesOf(file), "unsorted");
+      else await addPdf(file, { x: center.x + i * 60, y: center.y + i * 60 });
+    } catch (error) {
+      const full = isQuotaError(error) && `There isn’t enough storage left for “${file.name}”.`;
+      toast(full || (error instanceof MediaError ? error.message : `“${file.name}” couldn’t be added.`));
+    }
+  }
   void requestPersistence();
   void warnIfNearlyFull();
 }
@@ -537,11 +590,15 @@ export function saveLabel(els: CanvasElement[]): string | null {
   return files.length === 1 ? `Save ${files[0]!.type}` : `Save ${files.length} files`;
 }
 
-/** Saves the original files, exactly as they were added. */
+/** Saves the original files, exactly as they were added. Images that were edited are saved as they look. */
 export async function saveFiles(els: CanvasElement[]) {
-  const ids = [...new Set(els.filter(isFile).map((el) => el.assetId))];
+  const wanted = els.filter(isFile).map((el) => {
+    const { crop, filter } = el.type === "image" ? el : {};
+    return { id: el.assetId, edits: crop || filter ? { crop, filter } : null };
+  });
+  const files = [...new Map(wanted.map((file) => [JSON.stringify(file), file])).values()];
   let missing = 0;
-  for (const [i, id] of ids.entries()) {
+  for (const [i, { id, edits }] of files.entries()) {
     const asset = await db.assets.get(id);
     if (!asset) {
       missing++;
@@ -551,7 +608,11 @@ export async function saveFiles(els: CanvasElement[]) {
     if (i) await new Promise((resolve) => setTimeout(resolve, 250));
     const extension = EXTENSIONS[asset.mime] ?? "bin";
     const name = /\.[a-z\d]{2,5}$/i.test(asset.name) ? asset.name : `${asset.name}.${extension}`;
-    download(asset.blob, name);
+    if (!edits) download(asset.blob, name);
+    else {
+      const blob = await editedFile(asset.blob, edits, asset.mime);
+      download(blob, name.replace(/\.[^.]+$/, `.${EXTENSIONS[blob.type] ?? "png"}`));
+    }
   }
   if (missing) toast(missing === 1 ? "One file can’t be found." : `${missing} files can’t be found.`);
 }

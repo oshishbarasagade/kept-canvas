@@ -18,6 +18,7 @@ import {
   isColor,
   isFile,
   type LinkPreview,
+  PHOTO_FILTERS,
   type Point,
   type Settings,
   SHAPES,
@@ -29,6 +30,7 @@ import {
   type NoteLink,
 } from "./types";
 import { isDay } from "./dates";
+import { whenOf } from "./todo";
 
 export const FORMAT = "kept-backup";
 /**
@@ -196,6 +198,22 @@ function parseLabels(raw: unknown): { labels?: Label[] } {
   return labels.length ? { labels: labels.slice(0, 20) } : {};
 }
 
+const isEmoji = (v: unknown): v is string =>
+  typeof v === "string" && v.length <= 40 && /^[\p{Emoji}\p{Emoji_Component}]+$/u.test(v) && !/^[\d#*]+$/.test(v);
+
+function parseCrop(raw: unknown) {
+  if (!isObject(raw)) return {};
+  const { x, y, width, height } = raw;
+  if (!isShare(x) || !isShare(y) || !isShare(width) || !isShare(height)) return {};
+  if (width < 0.01 || height < 0.01 || x + width > 1.001 || y + height > 1.001) return {};
+  return { crop: { x, y, width, height } };
+}
+
+const parseFilter = (raw: unknown) => {
+  const filter = PHOTO_FILTERS.find((name) => name === raw);
+  return filter ? { filter } : {};
+};
+
 /** Checks an item from outside the app. `kindOf` looks up the media it may refer to. */
 export function parseElement(
   raw: unknown,
@@ -235,7 +253,8 @@ export function parseElement(
       throw new BackupError("This backup is missing some of its media files, so nothing was imported.");
     }
     const animated = raw.animated === true ? { animated: true } : {};
-    return { ...base, type: raw.type, assetId: raw.assetId, ...animated };
+    const edited = raw.type === "image" && !raw.animated && { ...parseCrop(raw.crop), ...parseFilter(raw.filter) };
+    return { ...base, type: raw.type, assetId: raw.assetId, ...animated, ...edited };
   }
   if (raw.type === "audio" && typeof raw.assetId === "string") {
     if (kindOf(raw.assetId) !== "audio") {
@@ -272,7 +291,7 @@ export function parseElement(
   if (raw.type === "todo" && Array.isArray(raw.items) && raw.items.length) {
     const items = raw.items.map((item: unknown) => {
       if (!isObject(item) || typeof item.text !== "string") throw bad;
-      return { text: item.text.replace(/\n/g, " "), done: item.done === true, ...(isDay(item.due) && { due: item.due }) };
+      return { text: item.text.replace(/\n/g, " "), done: item.done === true, ...whenOf(item) };
     });
     return { ...base, type: "todo", items, ...color };
   }
@@ -286,7 +305,13 @@ export function parseElement(
   }
   if (raw.type === "board" && isId(raw.target)) return { ...base, type: "board", target: raw.target, ...color };
   if (raw.type === "frame" && typeof raw.title === "string") {
-    return { ...base, type: "frame", title: raw.title.slice(0, 200), ...color, ...fill };
+    return { ...base, type: "frame", title: raw.title.slice(0, 200), ...color, ...fill, ...(raw.stack === true && { stack: true as const }) };
+  }
+  if (raw.type === "emoji" && isEmoji(raw.emoji)) {
+    return { ...base, type: "emoji", emoji: raw.emoji, name: typeof raw.name === "string" ? raw.name.slice(0, 100) : "" };
+  }
+  if (raw.type === "countdown" && typeof raw.title === "string" && isDay(raw.date)) {
+    return { ...base, type: "countdown", title: raw.title.replace(/\n/g, " ").slice(0, 200), date: raw.date, ...color };
   }
   if (raw.type === "link" && typeof raw.url === "string" && typeof raw.title === "string") {
     const url = parseUrl(raw.url);

@@ -1,8 +1,9 @@
 import { pasteElements, pasteText, selectedWithContents } from "./actions";
 import { db } from "./db";
 import { toWorld } from "./geometry";
+import { editedFile } from "./photo";
 import { deleteSelection, getState, toast } from "./store";
-import { type Point, textOf } from "./types";
+import { type MediaElement, type Point, textOf } from "./types";
 import { addFiles } from "./workspace";
 
 const CLIPBOARD_TYPE = "application/x-kept+json";
@@ -25,25 +26,17 @@ export function copySelection(data: DataTransfer): boolean {
   data.setData(CLIPBOARD_TYPE, copied);
   const text = els.map(textOf).filter(Boolean).join("\n\n");
   if (text) data.setData("text/plain", text);
-  if (els.length === 1 && els[0]!.type === "image") void copyPicture(els[0]!.assetId);
+  if (els.length === 1 && els[0]!.type === "image") void copyPicture(els[0]!);
   return true;
 }
 
 /** Lets a single image be pasted into other apps. They only accept PNG. */
-async function copyPicture(assetId: string) {
+async function copyPicture({ assetId, crop, filter }: MediaElement) {
   if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) return;
   const picture = async () => {
     const asset = await db.assets.get(assetId);
     if (!asset) throw new Error("Missing asset");
-    const bitmap = await createImageBitmap(asset.blob);
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    return new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Too large"))), "image/png"),
-    );
+    return editedFile(asset.blob, { crop, filter }, "image/png");
   };
   // Without this, the image can still be pasted here.
   await navigator.clipboard.write([new ClipboardItem({ "image/png": picture() })]).catch(() => {});

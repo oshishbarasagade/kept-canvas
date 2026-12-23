@@ -152,10 +152,12 @@ export function fitText(el: TextElement): TextElement {
 }
 
 export const todoTextWidth = (el: TodoElement) =>
-  Math.max(el.width - TODO.padding * 2 - TODO.box - (el.items.some((item) => item.due) ? DUE_WIDTH : 0), 1);
+  Math.max(el.width - TODO.padding * 2 - TODO.box - dueWidth(el), 1);
 
 /** Room on the right for dates, if any task has one. */
-export const DUE_WIDTH = 78;
+export const dueWidth = ({ items }: Pick<TodoElement, "items">) =>
+  (items.some((item) => item.time) ? 134 : items.some((item) => item.due) ? 78 : 0) +
+  (items.some((item) => item.repeat) ? 14 : 0);
 
 /** Position of every task below the top of the list. Long tasks take several lines. */
 export function todoRows(el: TodoElement): { top: number; height: number }[] {
@@ -175,6 +177,7 @@ function fitTodo(el: TodoElement): TodoElement {
 }
 
 export const TABLE = { x: 10, y: 8, width: 360, column: 56 };
+export const COUNTDOWN = { width: 250, height: 138 };
 export const BOARD = { width: 250, height: 72 };
 
 /** Position of every row below the top of a table. The highest cell decides. */

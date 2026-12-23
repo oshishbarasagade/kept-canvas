@@ -1,9 +1,11 @@
 import Konva from "konva";
 import { db } from "./db";
+import { loadPicture } from "./emoji";
 import { boundsOf } from "./geometry";
 import { FRAME_TITLE } from "./hit";
 import { arrowLabel, currentLook, labelPlaces } from "./measure";
 import { cover, iconPlace, linkPicture, paint, paintLabels, paintOver, type Shape } from "./paint";
+import { drawPhoto } from "./photo";
 import { paperOf, RADIUS, TILE } from "./style";
 import { type CanvasElement, isMedia, type LinkElement, type MediaElement } from "./types";
 
@@ -51,7 +53,7 @@ async function videoFrame(id: string, blob: Blob): Promise<{ source: HTMLVideoEl
 type LoadAsset = (id: string) => Promise<{ blob: Blob } | undefined>;
 
 /** Picture of a media item at the size it is needed, so large originals do not pile up. */
-async function picture(el: MediaElement, scale: number, load: LoadAsset): Promise<ImageBitmap> {
+async function picture(el: MediaElement, scale: number, load: LoadAsset): Promise<ImageBitmap | HTMLCanvasElement> {
   const asset = await load(el.assetId);
   if (!asset) throw new Error("Missing asset");
   const size: ImageBitmapOptions = {
@@ -59,6 +61,14 @@ async function picture(el: MediaElement, scale: number, load: LoadAsset): Promis
     resizeHeight: Math.max(1, Math.round(el.height * scale)),
     resizeQuality: "high",
   };
+  if (el.crop || el.filter) {
+    const whole = await createImageBitmap(asset.blob);
+    try {
+      return drawPhoto(whole, el, { width: size.resizeWidth, height: size.resizeHeight });
+    } finally {
+      whole.close();
+    }
+  }
   if (el.type === "image") return createImageBitmap(asset.blob, size);
   const { source, done } = await videoFrame(el.id, asset.blob);
   try {
@@ -138,7 +148,7 @@ export async function renderCanvas(
       if (isMedia(el)) {
         try {
           const image = await picture(el, scale, load);
-          bitmaps.push(image);
+          if (image instanceof ImageBitmap) bitmaps.push(image);
           layer.add(new Konva.Image({ ...box, image, cornerRadius: RADIUS, opacity: el.opacity ?? 1 }));
         } catch {
           layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: TILE }));
@@ -149,7 +159,13 @@ export async function renderCanvas(
           layer.add(new Konva.Rect({ ...box, cornerRadius: RADIUS, fill: paperOf(el, look).fill }));
           continue;
         }
-        draw(paint(el, look));
+        const sticker = el.type === "emoji" && (await loadPicture(el.emoji));
+        if (sticker) {
+          layer.add(new Konva.Image({ ...box, image: sticker, opacity: el.opacity ?? 1 }));
+          continue;
+        }
+        // The button of a column is of no use in a picture.
+        draw(paint(el.type === "frame" ? { ...el, stack: undefined } : el, look));
         if (el.type === "link") {
           for (const image of await linkImages(el, load)) {
             bitmaps.push(image.image);

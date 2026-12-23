@@ -26,6 +26,40 @@ test("the page about Kept opens next to the app and leads into it", async ({ pag
   await page.getByRole("button", { name: "Food" }).click();
   await expect(page.locator("#tags .off")).toHaveCount(3);
   await page.setViewportSize({ width: 1280, height: 800 });
+  // Kanban: a press moves a card on, dragging puts it anywhere.
+  const done = page.locator("#cols .d");
+  await page.getByRole("button", { name: "Find a good bakery" }).click();
+  await expect(done.getByRole("button")).toHaveText(["Book flights", "Find a good bakery"]);
+  await done.scrollIntoViewIfNeeded();
+  const flat = page.getByRole("button", { name: "Rent a flat" });
+  const start = (await flat.boundingBox())!;
+  const goal = (await done.boundingBox())!;
+  await page.mouse.move(start.x + 30, start.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(goal.x + 60, goal.y + 40, { steps: 6 });
+  await page.mouse.up();
+  await expect(done.getByRole("button")).toHaveText(["Rent a flat", "Book flights", "Find a good bakery"]);
+  // Stickers: pressed and dragged.
+  const stickers = page.locator("#stick .sticker");
+  const count = await stickers.count();
+  const rocket = page.getByRole("button", { name: "Add rocket" });
+  await rocket.click();
+  await expect(stickers).toHaveCount(count + 1);
+  const from = (await rocket.boundingBox())!;
+  await page.mouse.move(from.x + 30, from.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 200, from.y - 60, { steps: 6 });
+  await page.mouse.up();
+  await expect(stickers).toHaveCount(count + 2);
+  // The small tools.
+  await page.getByLabel("Count down to").fill("2000-01-01");
+  await expect(page.locator("#unit")).toHaveText("days ago");
+  await page.getByRole("button", { name: "Noir" }).click();
+  await expect(page.locator("#photo img")).toHaveCSS("filter", /noir/);
+  await page.locator("#focus").click();
+  await expect(page.locator("#time")).toHaveText("24:58");
+  await page.locator("#focus").click();
+  await expect(page.locator("#focus")).toHaveText("Go on");
   const card = page.locator(".f3");
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);

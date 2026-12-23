@@ -17,6 +17,7 @@ const types = {
   ".svg": "image/svg+xml",
   ".txt": "text/plain",
   ".webmanifest": "application/manifest+json",
+  ".webp": "image/webp",
   ".woff2": "font/woff2",
 };
 
@@ -33,6 +34,7 @@ createServer(async (req, res) => {
   try {
     if (req.method === "POST" && req.url === "/api/preview") return await answerPreview(req, res);
     const { pathname } = new URL(req.url, "http://localhost");
+    if (pathname === "/about") return void res.writeHead(308, { location: "/about/" }).end();
     const path = normalize(decodeURIComponent(pathname));
     const file = join(root, path.endsWith(sep) ? `${path}index.html` : path);
     if (!file.startsWith(root + sep) || !(await stat(file)).isFile()) throw new Error("Not found");

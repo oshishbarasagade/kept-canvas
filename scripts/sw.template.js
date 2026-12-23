@@ -32,6 +32,8 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  // The page about Kept is not part of the app. It always comes from the server.
+  if (/^\/about(\/|$)/.test(url.pathname)) return;
   const key = request.mode === "navigate" ? "/" : url.pathname;
   event.respondWith(
     caches

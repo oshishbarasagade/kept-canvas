@@ -2,7 +2,7 @@
 
 **Your Workspace. Your Device. Your Data.**
 
-**[Open the app: kept-canvas.vercel.app](https://kept-canvas.vercel.app)**
+**[Open the app: kept-canvas.vercel.app](https://kept-canvas.vercel.app)** · [About Kept](https://kept-canvas.vercel.app/about/)
 
 ![The canvas with a frame, notes, a to-do list, audio and a link](docs/screenshot.png)
 

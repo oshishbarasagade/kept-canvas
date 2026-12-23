@@ -23,6 +23,23 @@ test("the page about Kept opens next to the app and leads into it", async ({ pag
   await expect(page.getByRole("button", { name: "Mix up" })).toBeVisible();
   await page.getByRole("button", { name: "Mix up" }).click();
   await expect(board).toHaveClass(/messy/);
+  await page.getByRole("button", { name: "Food" }).click();
+  await expect(page.locator("#tags .off")).toHaveCount(3);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const card = page.locator(".f3");
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  // The cards land one after the other when they appear.
+  await card.evaluate((el) => el.getAnimations().find((a) => (a as CSSAnimation).animationName === "land")?.finished.then(() => {}));
+  const before = (await card.boundingBox())!;
+  await page.mouse.move(before.x + 40, before.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(before.x - 60, before.y + 140, { steps: 5 });
+  await page.mouse.up();
+  const after = (await card.boundingBox())!;
+  // The card also floats a little by itself.
+  expect(Math.abs(after.x - before.x + 100)).toBeLessThan(15);
+  expect(Math.abs(after.y - before.y - 100)).toBeLessThan(15);
   await page.getByRole("link", { name: "Open Kept" }).first().click();
   await expect(page.getByTestId("canvas")).toBeVisible();
   expect((await readStore(page, "elements")).map((el) => el.text)).toEqual(["Still here"]);

@@ -241,9 +241,10 @@ main .stick{position:relative;overflow:hidden;background:#eccdc6;text-align:cent
 .bar .brand{margin-right:18px}
 .bar .button{background:#f2b824;color:var(--ink)}
 .bar :focus-visible{outline-color:#fff}
-.fly{height:860vh;background:var(--sand)}
-.stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;overflow:clip;background-color:var(--sand);background-image:radial-gradient(#2021273d 1.5px,transparent 1.6px)}
-.world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.fly{height:620vh;background:var(--sand)}
+.stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;overflow:clip;background:var(--sand)}
+.dots{position:absolute;left:0;top:0;width:170%;height:170%;transform-origin:0 0;will-change:transform;background:radial-gradient(#2021273d 1.5px,transparent 1.6px) 0 0/28px 28px}
+.world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform}
 .world>*{position:absolute}
 .hero{width:min(100vw,1360px);height:680px;left:calc(min(100vw,1360px)/-2);top:-340px;padding:120px 24px 0}
 .hero h1{font-size:clamp(42px,7vw,92px);max-width:12ch}
@@ -300,10 +301,10 @@ main .deep{left:880px;top:560px;background:#cddbc8}
 #map{position:relative;width:148px;height:96px}
 #map button,#map i{position:absolute;padding:0;border:0;border-radius:4px;background:var(--c);opacity:.9}
 #map button:hover{outline:2px solid #fff}
-#map i.me{border:2px solid #fff;background:#ffffff1f;border-radius:4px;opacity:1;pointer-events:none}
+#map i.me{left:0;top:0;border:2px solid #fff;background:#ffffff1f;border-radius:4px;opacity:1;pointer-events:none}
 .map output{display:block;margin-top:6px;text-align:center;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 /* Slides over the end of the flight, in the colour the camera dived into. */
-main .kanban{position:relative;z-index:2;margin-top:-125vh;padding-top:120px}
+main .kanban{position:relative;z-index:2;margin-top:-110vh;padding-top:120px}
 main section:not(.frame,.kanban){position:relative;z-index:2}
 /* The last canvas is empty, so people can draw on it. */
 .end{position:relative;min-height:92vh;display:grid;place-content:center;justify-items:center;max-width:none;overflow:hidden;background-color:var(--sand);background-image:radial-gradient(#2021273d 1.5px,transparent 1.6px);background-size:28px 28px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
@@ -314,17 +315,49 @@ main section:not(.frame,.kanban){position:relative;z-index:2}
 .own h2,.lead h2,#small h2,.claude h2{font-size:clamp(36px,5.4vw,74px)}
 .stick h2{font-size:clamp(44px,6.4vw,92px)}
 #small,.claude .row,main .own{padding-top:clamp(112px,10vw,136px)}
-@media(prefers-reduced-motion:no-preference){.hero .button{animation:none}
-.kanban .cols,.kanban .lead{animation:rise linear backwards;animation-timeline:view();animation-range:entry 0px entry 200px}}
+.hero h1 span{display:inline-block}
+#small .cell:first-child p{color:#b9b8b5}
+.rise{opacity:0;transform:translateY(56px) scale(.97)}
+.rise.in{opacity:1;transform:none;transition:opacity .7s var(--wait),transform 1.1s cubic-bezier(.16,1,.3,1) var(--wait)}
+@media(prefers-reduced-motion:no-preference){
+.row,.own h2,.own dl div,.end h2,.cell,.claude .pic{animation:none!important}
+.hero h1{animation:none}
+.hero h1 span{animation:word 1s cubic-bezier(.16,1,.3,1) calc(var(--i)*70ms) backwards}
+.hero p{animation-delay:.5s}.go{animation-delay:.62s}
+.f1{animation-delay:.7s,1.4s}.f2{animation-delay:.85s,-2s}.f3{animation-delay:.78s,-4s}.f4{animation-delay:.92s,-1s}
+.bar nav{animation:drop .9s cubic-bezier(.16,1,.3,1) .3s backwards}
+.on .say h2{animation:slide 1.2s cubic-bezier(.16,1,.3,1) .25s backwards}
+.on .say p{animation:slide 1.2s cubic-bezier(.16,1,.3,1) .35s backwards}
+.on .purse{animation:swing 1.3s cubic-bezier(.2,1.25,.4,1) .3s backwards}
+.on .purse li:not(.gone){animation:slide 1s cubic-bezier(.16,1,.3,1) backwards}
+.on .purse li:nth-child(1){animation-delay:.6s}.on .purse li:nth-child(2){animation-delay:.72s}.on .purse li:nth-child(3){animation-delay:.84s}
+.on .fill i{animation:grow 1.4s cubic-bezier(.16,1,.3,1) .7s backwards}
+.on .paper{animation:toss 1.2s cubic-bezier(.2,1.25,.4,1) .3s backwards}
+.on .todo{animation-delay:.45s}.on .until{animation-delay:.6s}
+.on .pin{animation:stab .5s cubic-bezier(.3,0,.2,1.4) 1.05s backwards}
+.on .desk path{stroke-dasharray:1;animation:draw .7s ease-out 1.1s backwards}
+.on .desk path:nth-of-type(even){animation-duration:.25s;animation-delay:1.7s}
+.on .mini i{animation:toss 1.1s cubic-bezier(.2,1.25,.4,1) .35s backwards}
+.on .mini i:nth-child(2){animation-delay:.47s}.on .mini i:nth-child(3){animation-delay:.59s}
+.fun img{animation:bob 5s ease-in-out infinite alternate}.fun img:nth-child(2n){animation-delay:-2.5s}
+.cell,.own dl div{transition:transform .5s cubic-bezier(.16,1,.3,1)}.cell:hover{transform:translateY(-8px)}
+}
+@keyframes word{from{opacity:0;transform:translateY(70%) rotate(5deg)}}
+@keyframes drop{from{transform:translateY(-90px)}}
+@keyframes slide{from{opacity:0;transform:translateX(-46px)}}
+@keyframes swing{from{opacity:0;transform:translateY(120px) rotate(5deg)}}
+@keyframes grow{from{width:0}}
+@keyframes toss{from{opacity:0;transform:translateY(-130px) rotate(-14deg)}}
+@keyframes stab{from{opacity:0;transform:translate(60px,-90px) scale(1.6)}}
 @media(max-width:1080px){.float{display:block}.f2,.f5,.f6{display:none}.f1{left:6%;top:-20px;width:104px}.f3{right:6%;top:0}.f4{right:7%;top:574px;width:170px}.hero{padding-top:150px}}
 @media(max-width:760px){
 .bar nav{gap:10px;min-height:56px}.bar .extra{display:none}.bar .brand{margin-right:40px}
 .hero{height:640px;top:-320px;padding-inline:20px}.f4{top:560px;width:140px}
-.fly{height:760vh}
+.fly{height:620vh}
 .frame{width:600px;height:1040px;padding:44px;grid-template-columns:1fr;gap:28px;align-content:center}
 .say h2{font-size:56px}.say p{font-size:26px;line-height:1.4;max-width:none}
 main .trip{top:-1020px}main .money{top:-860px}main .plan{top:200px}main .deep{top:360px}
-.full{left:-260px;top:560px;width:520px;height:285px}.fun{left:-260px;top:920px;width:520px;height:420px}.fun img{width:110px}
+.full{left:-190px;top:600px;width:380px;height:209px;border-radius:16px}.fun{left:-190px;top:860px;width:380px;height:330px}.fun img{width:84px}
 .purse{padding:26px;font-size:21px}.purse li small,.purse>small{font-size:19px}.purse li button,.again{min-height:60px;border-radius:30px;padding:0 26px;font-size:21px}.purse li{height:84px}
 .trip #tidy{min-height:66px;font-size:24px;padding:0 28px;border-radius:16px}
 .paper{font-size:22px}.desk{height:540px}
@@ -349,6 +382,7 @@ main .trip,main .plan{left:calc(-1*min(50vw,380px) - 640px)}main .money,main .de
 <main>
 <div class="fly" id="fly">
   <div class="stage" id="stage">
+    <div class="dots" id="dots"></div>
     <div class="world" id="world">
       <div class="hero" data-stop="hero">
         <div class="float f1" aria-hidden="true"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2MDAgNzYwIiB3aWR0aD0iNjAwIiBoZWlnaHQ9Ijc2MCI+PHJlY3Qgd2lkdGg9IjYwMCIgaGVpZ2h0PSI3NjAiIGZpbGw9IiNmNmQ5YjAiLz48cmVjdCB3aWR0aD0iMTgwIiBoZWlnaHQ9IjYyMCIgZmlsbD0iI2U1OGY3NiIvPjxyZWN0IHg9IjQyMCIgd2lkdGg9IjE4MCIgaGVpZ2h0PSI2MjAiIGZpbGw9IiM3ZmIwYTgiLz48cGF0aCBkPSJNMTgwIDkwaDEwMHY0NjBIMTgweiIgZmlsbD0iI2VmYzQ4YiIvPjxwYXRoIGQ9Ik0zMjAgMTQwaDEwMHY0MTBIMzIweiIgZmlsbD0iI2U5YTk5YSIvPjxyZWN0IHg9IjMwIiB5PSI5MCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjY2IiByeD0iMyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iMzYiIHk9Ijk2IiB3aWR0aD0iMzIiIGhlaWdodD0iNTQiIGZpbGw9IiM0NzcwN2YiLz48cGF0aCBkPSJNMjUgMTU2aDU0djhoLTU0eiIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iMTA2IiB5PSI5MCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjY2IiByeD0iMyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iMTEyIiB5PSI5NiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjU0IiBmaWxsPSIjNDc3MDdmIi8+PHBhdGggZD0iTTEwMSAxNTZoNTR2OGgtNTR6IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuODUiLz48cmVjdCB4PSIzMCIgeT0iMjUwIiB3aWR0aD0iNDQiIGhlaWdodD0iNjYiIHJ4PSIzIiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuODUiLz48cmVjdCB4PSIzNiIgeT0iMjU2IiB3aWR0aD0iMzIiIGhlaWdodD0iNTQiIGZpbGw9IiM0NzcwN2YiLz48cGF0aCBkPSJNMjUgMzE2aDU0djhoLTU0eiIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iMTA2IiB5PSIyNTAiIHdpZHRoPSI0NCIgaGVpZ2h0PSI2NiIgcng9IjMiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44NSIvPjxyZWN0IHg9IjExMiIgeT0iMjU2IiB3aWR0aD0iMzIiIGhlaWdodD0iNTQiIGZpbGw9IiM0NzcwN2YiLz48cGF0aCBkPSJNMTAxIDMxNmg1NHY4aC01NHoiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44NSIvPjxyZWN0IHg9IjQ1MCIgeT0iOTAiIHdpZHRoPSI0NCIgaGVpZ2h0PSI2NiIgcng9IjMiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44NSIvPjxyZWN0IHg9IjQ1NiIgeT0iOTYiIHdpZHRoPSIzMiIgaGVpZ2h0PSI1NCIgZmlsbD0iIzQ3NzA3ZiIvPjxwYXRoIGQ9Ik00NDUgMTU2aDU0djhoLTU0eiIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iNTI2IiB5PSI5MCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjY2IiByeD0iMyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iNTMyIiB5PSI5NiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjU0IiBmaWxsPSIjNDc3MDdmIi8+PHBhdGggZD0iTTUyMSAxNTZoNTR2OGgtNTR6IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuODUiLz48cmVjdCB4PSI0NTAiIHk9IjI1MCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjY2IiByeD0iMyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iNDU2IiB5PSIyNTYiIHdpZHRoPSIzMiIgaGVpZ2h0PSI1NCIgZmlsbD0iIzQ3NzA3ZiIvPjxwYXRoIGQ9Ik00NDUgMzE2aDU0djhoLTU0eiIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iNTI2IiB5PSIyNTAiIHdpZHRoPSI0NCIgaGVpZ2h0PSI2NiIgcng9IjMiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44NSIvPjxyZWN0IHg9IjUzMiIgeT0iMjU2IiB3aWR0aD0iMzIiIGhlaWdodD0iNTQiIGZpbGw9IiM0NzcwN2YiLz48cGF0aCBkPSJNNTIxIDMxNmg1NHY4aC01NHoiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44NSIvPjxwYXRoIGQ9Ik0wIDYxMCAxODAgNTQwSDQyMEw2MDAgNjEwVjc2MEgwWiIgZmlsbD0iIzZkNjY3MiIvPjxwYXRoIGQ9Ik0yODUgNTQwIDIxNSA3NjBNMzE1IDU0MCAzODUgNzYwIiBzdHJva2U9IiNjZmM2YzQiIHN0cm9rZS13aWR0aD0iNyIvPjxwYXRoIGQ9Ik0wIDEyMFEzMDAgMjEwIDYwMCAxMTAiIHN0cm9rZT0iIzRhNDU1MCIgc3Ryb2tlLXdpZHRoPSI0IiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTMwMCAxNzUgMjcwIDMwMEgzMzBaIiBmaWxsPSJub25lIiBzdHJva2U9IiM0YTQ1NTAiIHN0cm9rZS13aWR0aD0iNiIvPjxlbGxpcHNlIGN4PSIzMDAiIGN5PSI2NjgiIHJ4PSIxNTAiIHJ5PSIxNiIgZmlsbD0iIzNmM2E0NSIgb3BhY2l0eT0iLjUiLz48cmVjdCB4PSIxNzIiIHk9IjI5OCIgd2lkdGg9IjI1NiIgaGVpZ2h0PSIzNTAiIHJ4PSIyNiIgZmlsbD0iI2YyYjgyNCIvPjxwYXRoIGQ9Ik00MDAgMjk4YTI4IDI4IDAgMCAxIDI4IDI2VjYyMmEyNiAyNiAwIDAgMS0yOCAyNloiIGZpbGw9IiNjZjk0MTMiLz48cmVjdCB4PSIxNjQiIHk9IjI4NiIgd2lkdGg9IjI3MiIgaGVpZ2h0PSIzMCIgcng9IjEyIiBmaWxsPSIjZmZmNmUyIi8+PHJlY3QgeD0iMTk0IiB5PSIzNTAiIHdpZHRoPSI2MiIgaGVpZ2h0PSIxMTgiIHJ4PSI4IiBmaWxsPSIjMzM1MDVjIi8+PHJlY3QgeD0iMjY2IiB5PSIzNTAiIHdpZHRoPSI2OCIgaGVpZ2h0PSIxMTgiIHJ4PSI4IiBmaWxsPSIjMzM1MDVjIi8+PHJlY3QgeD0iMzQ0IiB5PSIzNTAiIHdpZHRoPSI2MiIgaGVpZ2h0PSIxMTgiIHJ4PSI4IiBmaWxsPSIjMzM1MDVjIi8+PHBhdGggZD0iTTE5NCA0NDAgMjU2IDM2NlYzNTBoLTU0YTggOCAwIDAgMC04IDhaTTI2NiA0NDBsNjgtODB2LTEwaC02MGE4IDggMCAwIDAtOCA4WiIgZmlsbD0iIzZkOTVhMCIvPjxyZWN0IHg9IjE3MiIgeT0iNDg2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjE0IiBmaWxsPSIjZmZmNmUyIi8+PGNpcmNsZSBjeD0iMzAwIiBjeT0iNTU2IiByPSIyNiIgZmlsbD0iI2ZmZjZlMiIvPjxjaXJjbGUgY3g9IjMwMCIgY3k9IjU1NiIgcj0iMTciIGZpbGw9IiNmZmUwOGEiLz48cmVjdCB4PSIxOTYiIHk9IjYwNiIgd2lkdGg9IjIwOCIgaGVpZ2h0PSIyMCIgcng9IjgiIGZpbGw9IiM3YTMzMjgiLz48cmVjdCB4PSIyNjIiIHk9IjMyMiIgd2lkdGg9Ijc2IiBoZWlnaHQ9IjIyIiByeD0iNSIgZmlsbD0iIzMzNTA1YyIvPjwvc3ZnPg==" alt=""></div>
@@ -357,7 +391,7 @@ main .trip,main .plan{left:calc(-1*min(50vw,380px) - 640px)}main .money,main .de
         <div class="float f4" aria-hidden="true"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3NjAgNDgwIiB3aWR0aD0iNzYwIiBoZWlnaHQ9IjQ4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJzIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiNmNGE3N2MiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmYmUwYTkiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0idyIgeDI9IjAiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNGY4ZjlmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMWY1NjY4Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9Ijc2MCIgaGVpZ2h0PSI0ODAiIGZpbGw9InVybCgjcykiLz48Y2lyY2xlIGN4PSI0NzAiIGN5PSIyMTUiIHI9IjYyIiBmaWxsPSIjZmZmM2NmIi8+PHBhdGggZD0iTTAgMjMwUTEyMCAxNzAgMjYwIDIxNVQ1NjAgMjM1TDc2MCAyMDBWMzAwSDBaIiBmaWxsPSIjZDk4YTc1IiBvcGFjaXR5PSIuNTUiLz48cmVjdCB5PSIyNjIiIHdpZHRoPSI3NjAiIGhlaWdodD0iMjE4IiBmaWxsPSJ1cmwoI3cpIi8+PGcgZmlsbD0iI2ZmZjNjZiIgb3BhY2l0eT0iLjc1Ij48cmVjdCB4PSI0MTAiIHk9IjI3NiIgd2lkdGg9IjEyMCIgaGVpZ2h0PSI3IiByeD0iMyIvPjxyZWN0IHg9IjQzMiIgeT0iMjk4IiB3aWR0aD0iOTIiIGhlaWdodD0iNyIgcng9IjMiLz48cmVjdCB4PSI0MDAiIHk9IjMyMiIgd2lkdGg9IjExMCIgaGVpZ2h0PSI3IiByeD0iMyIvPjxyZWN0IHg9IjQ0NiIgeT0iMzQ4IiB3aWR0aD0iNjAiIGhlaWdodD0iNyIgcng9IjMiLz48L2c+PHBhdGggZD0iTTAgNDgwVjI1MFE3MCAyMzYgMTIwIDI4MCAxOTAgMzAwIDIyMCAzNjAgMjkwIDM5MCAzMzAgNDgwWiIgZmlsbD0iIzhjNGEzYiIvPjxwYXRoIGQ9Ik0wIDQ4MFYzMzBROTAgMzMwIDEzMCAzOTAgMTcwIDQzMCAxODAgNDgwWiIgZmlsbD0iIzZhMzUyZCIvPjxwYXRoIGQ9Ik01OTAgMzcyaDk2bC0xOCAyNmgtNjJaIiBmaWxsPSIjN2EzMzI4Ii8+PHBhdGggZD0iTTYzNCAzNjZWMjY4bDQ2IDk4WiIgZmlsbD0iI2ZmZjhlOCIvPjxwYXRoIGQ9Ik02MjYgMzY2VjI4OGwtMzQgNzhaIiBmaWxsPSIjZjJkN2I0Ii8+PC9zdmc+" alt=""></div>
         <div class="float f5" aria-hidden="true"><img src="/emoji/2708-fe0f.webp" width="76" height="76" alt=""></div>
         <div class="float f6" aria-hidden="true"><img src="/emoji/2764-fe0f.webp" width="68" height="68" alt=""></div>
-        <h1>One canvas for everything you want to keep</h1>
+        <h1><span style="--i:0">One</span> <span style="--i:1">canvas</span> <span style="--i:2">for</span> <span style="--i:3">everything</span> <span style="--i:4">you</span> <span style="--i:5">want</span> <span style="--i:6">to</span> <span style="--i:7">keep</span></h1>
         <p>Pictures, videos, notes, plans and money, side by side on an endless board. Free, with no account.</p>
         <div class="go">
           <a class="button" href="/">Open Kept</a>
@@ -397,7 +431,7 @@ main .trip,main .plan{left:calc(-1*min(50vw,380px) - 640px)}main .money,main .de
           <div class="paper todo"><span class="done"><i></i>Book flights</span><span><i></i>Rent a flat<em>Today</em></span><span><i></i>Museum tickets</span><span><i></i>Pack light</span></div>
           <div class="paper until">Lisbon<b>120</b>days left</div>
           <img class="pin" src="/emoji/1f4cc.webp" width="80" height="80" alt="">
-          <svg viewBox="0 0 560 520" aria-hidden="true"><path d="M232 118C300 96 330 120 338 160"/><path d="M322 150 339 163 350 145"/><path d="M250 462C320 470 372 446 386 400"/><path d="M369 412 387 398 397 419"/></svg>
+          <svg viewBox="0 0 560 520" aria-hidden="true"><path pathLength="1" d="M232 118C300 96 330 120 338 160"/><path pathLength="1" d="M322 150 339 163 350 145"/><path pathLength="1" d="M250 462C320 470 372 446 386 400"/><path pathLength="1" d="M369 412 387 398 397 419"/></svg>
         </div>
       </section>
       <section class="frame deep" data-stop="Deeper">
@@ -715,10 +749,12 @@ main .trip,main .plan{left:calc(-1*min(50vw,380px) - 640px)}main .money,main .de
     const x = Math.min(...all.map((r) => r.x)), y = Math.min(...all.map((r) => r.y));
     area = { x, y, w: Math.max(...all.map((r) => r.x + r.w)) - x, h: Math.max(...all.map((r) => r.y + r.h)) - y };
     const to = (r, share, most) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2, s: Math.min((vw * share) / r.w, ((seen - 104) * share) / r.h, most) });
+    // A little larger is not worth drawing everything anew.
+    const stop = (r) => { const at = to(r, 0.98, 1.4); return at.s > 1 && at.s < 1.12 ? { ...at, s: 1 } : at; };
     const of = (name) => all[frames.findIndex((el) => el.dataset.stop === name)];
     const into = rect(hole);
     stops = [
-      { x: 0, y: 0, s: 1 }, to(area, 0.96, 1), to(of("Pictures"), 0.98, 1.25), to(of("Money"), 0.98, 1.25), to(of("Plans"), 0.98, 1.25), to(of("Deeper"), 0.98, 1.25),
+      { x: 0, y: 0, s: 1 }, to(area, 0.96, 1), stop(of("Pictures")), stop(of("Money")), stop(of("Plans")), stop(of("Deeper")),
       { x: into.x + into.w / 2, y: into.y + into.h / 2, s: 1.25 * Math.max(vw / into.w, vh / into.h) },
     ];
     const k = Math.min(map.clientWidth / area.w, map.clientHeight / area.h);
@@ -728,50 +764,84 @@ main .trip,main .plan{left:calc(-1*min(50vw,380px) - 640px)}main .money,main .de
     });
     map.dataset.k = k;
   };
-  const HOLD = 0.34;
   const camera = (p) => {
     const i = Math.min(Math.floor(p), stops.length - 2), a = stops[i], b = stops[i + 1];
-    let t = Math.min(1, Math.max(0, (p - i - HOLD) / (1 - HOLD)));
-    if (still.matches) t = Math.round(t);
-    t = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+    let t = Math.min(1, Math.max(0, p - i));
+    t = t * t * (3 - 2 * t);
     // Between two places of the same size it rises a little, like a jump.
-    const rise = i > 1 && i < stops.length - 2 ? 1 - 0.45 * Math.sin(Math.PI * t) : 1;
+    const rise = i > 1 && i < stops.length - 2 ? 1 - 0.42 * Math.sin(Math.PI * t) ** 2 : 1;
     const s = Math.exp(Math.log(a.s) * (1 - t) + Math.log(b.s) * t) * rise;
     // The goal moves steadily to the middle of the screen, however fast the zoom is.
     if (b.s > a.s * 1.3) return { s, x: b.x - ((b.x - a.x) * a.s * (1 - t)) / s, y: b.y - ((b.y - a.y) * a.s * (1 - t)) / s };
     if (a.s > b.s * 1.3) return { s, x: a.x - ((a.x - b.x) * b.s * t) / s, y: a.y - ((a.y - b.y) * b.s * t) / s };
     return { s, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   };
-  let now = null, zoom = 1, running = false;
   const steps = 6;
-  // The next part covers the last screen of the flight, in the same colour.
-  const goal = () => Math.min(steps, Math.max(0, (-fly.getBoundingClientRect().top / Math.max(1, fly.offsetHeight - 2 * innerHeight)) * steps));
-  const draw = () => {
-    const to = goal();
-    now = now === null || still.matches || Math.abs(to - now) < 0.0005 ? to : now + (to - now) * 0.14;
+  let now = 0, speed = 0, before = 0, running = false, active = 0;
+  const way = () => (fly.offsetHeight - 2 * innerHeight) / steps;
+  // Scrolling only chooses the stop. The camera flies there by itself, so the steps of a mouse wheel can't be felt.
+  // It leans towards the next stop a little, so that every bit of scrolling still shows.
+  const goal = () => {
+    const at = Math.min(steps, Math.max(0, -fly.getBoundingClientRect().top / way()));
+    const stop = Math.round(at);
+    return still.matches ? stop : stop + (at - stop) * 0.3;
+  };
+  const dots = document.getElementById("dots");
+  const show = () => {
     const { x, y, s } = camera(now);
-    zoom = s;
     world.style.transform = `translate(${vw / 2 - x * s}px,${mid - y * s}px) scale(${s})`;
     // Fewer dots when looking from far away, as in Kept.
     let gap = 28 * s;
-    while (gap < 18) gap *= 2;
-    while (gap > 60) gap /= 2;
-    stage.style.backgroundSize = `${gap}px ${gap}px`;
-    stage.style.backgroundPosition = `${vw / 2 - x * s}px ${mid - y * s}px`;
-    const last = Math.max(0, now - (steps - 1) - HOLD) / (1 - HOLD);
+    while (gap < 20) gap *= 2;
+    while (gap > 56) gap /= 2;
+    const shift = (n) => (((n % gap) + gap) % gap) - gap;
+    dots.style.transform = `translate(${shift(vw / 2 - x * s)}px,${shift(mid - y * s)}px) scale(${gap / 28})`;
+    const last = Math.max(0, now - (steps - 1));
     hole.style.setProperty("--seen", Math.max(0, 1 - last * 2.2));
     stage.style.setProperty("--map", last > 0.4 ? 0 : 1);
     document.getElementById("zoom").textContent = `${Math.round(s * 100)}%`;
     const k = map.dataset.k, l = Math.max(0, (x - vw / 2 / s - area.x) * k), o = Math.max(0, (y - mid / s - area.y) * k);
-    Object.assign(me.style, { left: `${l}px`, top: `${o}px`, width: `${Math.min(map.clientWidth - l, (vw / s) * k)}px`, height: `${Math.min(map.clientHeight - o, (vh / s) * k)}px` });
-    running = now !== to;
+    me.style.transform = `translate(${l}px,${o}px)`;
+    me.style.width = `${Math.min(map.clientWidth - l, (vw / s) * k)}px`;
+    me.style.height = `${Math.min(map.clientHeight - o, (vh / s) * k)}px`;
+  };
+  // Every arrival is a small show: the things in that part fall into place.
+  const arrive = () => {
+    const at = Math.round(goal());
+    if (at === active) return;
+    active = at;
+    const name = [null, null, "Pictures", "Money", "Plans", "Deeper"][at];
+    for (const el of frames) el.classList.toggle("on", !!name && el.dataset.stop === name);
+  };
+  // A spring without bounce. It depends on time and not on frames, so it is the same on every screen.
+  const PULL = 5.2;
+  const draw = (time) => {
+    const to = goal();
+    arrive();
+    let left = Math.min(0.05, (time - before) / 1000);
+    before = time;
+    if (still.matches) { now = to; speed = 0; }
+    for (; left > 0; left -= 0.004) {
+      const dt = Math.min(left, 0.004);
+      speed += (PULL * PULL * (to - now) - 2 * PULL * speed) * dt;
+      now += speed * dt;
+    }
+    now = Math.min(steps, Math.max(0, now));
+    if (Math.abs(to - now) < 0.0004 && Math.abs(speed) < 0.002) { now = to; speed = 0; running = false; }
+    show();
     if (running) requestAnimationFrame(draw);
+    // The canvas is one picture for the graphics card. Only where it is enlarged, it is drawn anew to be sharp.
+    else if (now === to && now < steps && camera(now).s > 1.02) world.style.willChange = "auto";
   };
-  const wake = () => { if (!running) { running = true; requestAnimationFrame(draw); } };
-  const goTo = (i) => {
-    const top = fly.getBoundingClientRect().top + scrollY;
-    scrollTo({ top: top + ((fly.offsetHeight - 2 * innerHeight) * (i + (i ? 0.15 : 0))) / steps });
+  const wake = () => {
+    if (running) return;
+    if (still.matches ? now === goal() : Math.abs(now - goal()) < 0.0004) return;
+    running = true;
+    world.style.willChange = "transform";
+    before = performance.now();
+    requestAnimationFrame(draw);
   };
+  const goTo = (i) => scrollTo({ top: fly.getBoundingClientRect().top + scrollY + way() * i });
   const colours = { Pictures: "#c8d8e5", Money: "#6f7079", Plans: "#eccdc6", Deeper: "#f2b824", hero: "#efdfbb" };
   frames.forEach((el) => {
     const name = el.dataset.stop, chip = document.createElement(name ? "button" : "i");
@@ -789,11 +859,13 @@ main .trip,main .plan{left:calc(-1*min(50vw,380px) - 640px)}main .money,main .de
   });
   map.append(me);
   for (const link of document.querySelectorAll("[data-go]")) link.onclick = (event) => { event.preventDefault(); goTo(Number(link.dataset.go)); };
-  new ResizeObserver(() => { measure(); wake(); }).observe(stage);
+  new ResizeObserver(() => { measure(); show(); }).observe(stage);
   addEventListener("scroll", wake, { passive: true });
-  addEventListener("resize", () => { measure(); wake(); });
+  addEventListener("resize", () => { measure(); show(); wake(); });
   measure();
-  draw();
+  now = goal();
+  arrive();
+  show();
   if (location.hash === "#inside") goTo(2);
   if (location.hash === "#money") goTo(3);
 
@@ -826,6 +898,22 @@ main .trip,main .plan{left:calc(-1*min(50vw,380px) - 640px)}main .money,main .de
     sum = 24000;
     tell();
   };
+
+  // The parts below come in when they are reached, one thing after the other.
+  if (!still.matches) {
+    const groups = [".kanban .lead>*", "#cols .col", ".stick h2,.stick p,.tray", "#small h2", "#small .cell", ".claude .row>*", ".own h2", ".own dl div", ".own .note", ".end>:not(svg)"];
+    const seen = new IntersectionObserver((entries) => {
+      const fresh = entries.filter((entry) => entry.isIntersecting);
+      fresh.forEach(({ target }, i) => {
+        seen.unobserve(target);
+        target.style.setProperty("--wait", `${Math.min(i, 5) * 90}ms`);
+        target.classList.add("in");
+        // Afterwards the element's own movements work again.
+        setTimeout(() => target.classList.remove("rise", "in"), 1500 + i * 90);
+      });
+    }, { rootMargin: "0px 0px -12% 0px" });
+    for (const el of document.querySelectorAll(groups.join())) { el.classList.add("rise"); seen.observe(el); }
+  }
 
   // Drawing on the empty canvas.
   const end = document.getElementById("end"), pad = end.querySelector("svg"), inks = ["#c9452c", "#2f6f9f", "#202127", "#13784f", "#b9770e"];

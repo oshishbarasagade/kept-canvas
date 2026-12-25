@@ -18,11 +18,26 @@ test("the page about Kept opens next to the app and leads into it", async ({ pag
     return images.filter((image) => !image.naturalWidth).length;
   });
   expect(broken).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // The camera flies to a place on the canvas.
+  const zoom = page.locator("#zoom");
+  await expect(zoom).toHaveText("100%");
+  await page.getByRole("button", { name: "Fly over it" }).click();
+  await expect.poll(async () => parseInt((await zoom.textContent())!)).toBeLessThan(40);
   const board = page.locator("#board");
-  await board.scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Pictures", exact: true }).click();
+  await expect(board).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Mix up" })).toBeVisible();
   await page.getByRole("button", { name: "Mix up" }).click();
   await expect(board).toHaveClass(/messy/);
+  // Money counts once it is paid.
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  await expect(page.locator(".purse")).toBeInViewport({ ratio: 1 });
+  for (let i = 3; i > 0; i--) await page.locator("#due li:not(.gone)").first().getByRole("button", { name: "Paid" }).click();
+  await expect(page.locator("#earned")).toHaveText("₹61,000");
+  await expect(page.locator("#owed")).toHaveText("Nothing left to be paid");
+  await page.getByRole("button", { name: "Everyone paid. Start again" }).click();
+  await expect(page.locator("#earned")).toHaveText("₹24,000");
   await page.getByRole("button", { name: "Food" }).click();
   await expect(page.locator("#tags .off")).toHaveCount(3);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -60,9 +75,21 @@ test("the page about Kept opens next to the app and leads into it", async ({ pag
   await expect(page.locator("#time")).toHaveText("24:58");
   await page.locator("#focus").click();
   await expect(page.locator("#focus")).toHaveText("Go on");
+  // The last canvas can be drawn on.
+  const end = page.locator("#end");
+  await end.scrollIntoViewIfNeeded();
+  await end.evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+  await page.mouse.move(200, 300);
+  await page.mouse.down();
+  await page.mouse.move(420, 420, { steps: 4 });
+  await page.mouse.up();
+  await expect(end.locator("path")).toHaveCount(1);
   const card = page.locator(".f3");
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  // The camera flies back first.
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+  await expect(zoom).toHaveText("100%");
   // The cards land one after the other when they appear.
   await card.evaluate((el) => el.getAnimations().find((a) => (a as CSSAnimation).animationName === "land")?.finished.then(() => {}));
   const before = (await card.boundingBox())!;

@@ -17,6 +17,7 @@ import {
   linkLayout,
   linkTitle,
   measure,
+  MONEY,
   NOTE,
   TABLE,
   tableRows,
@@ -24,8 +25,9 @@ import {
   todoRows,
   todoTextWidth,
 } from "./measure";
+import { formatMoney, monthName, monthOf, monthTotals } from "./money";
 import { getState, nameOfCanvas } from "./store";
-import { cardOf, FILL, fillOf, frameOf, type Look, lineColor, PAPER, paperOf, RADIUS } from "./style";
+import { cardOf, FILL, fillOf, frameOf, MONEY_COLORS, type Look, lineColor, PAPER, paperOf, RADIUS } from "./style";
 import type { AudioElement, CanvasElement, CountdownElement, LinkElement, NoteElement, Point, TodoElement } from "./types";
 import { playerOf } from "./url";
 
@@ -387,6 +389,33 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
         { kind: "Text", ...text, x: line.x - 2 * k, y: el.y + 45 * k, text: big, fill: colors.title, fontSize: 50 * k, fontStyle: "700", lineHeight: 1 },
         { kind: "Text", ...text, x: line.x + width + 7 * k, y: el.y + 68 * k, text: small, fill: colors.ink, fontSize: 15 * k },
         { kind: "Text", ...line, y: el.y + 104 * k, text: date, fill: colors.muted, fontSize: 12.5 * k },
+      ];
+    }
+    case "money": {
+      const colors = cardOf(el, look);
+      const k = el.width / MONEY.width;
+      const line = { ...oneLine, x: el.x + 20 * k, width: el.width - 40 * k };
+      const month = monthOf(look.today);
+      const { income, spent, left } = monthTotals(el, month);
+      const most = Math.max(income, spent, 1);
+      const big = formatMoney(left, el.currency);
+      // Long amounts get smaller instead of being cut off.
+      const size = Math.min(34 * k, (34 * k * line.width) / measure(big, 34 * k, undefined, 1, "700").width);
+      const row = (label: string, amount: number, color: string, top: number): Shape[] => [
+        { kind: "Text", ...line, y: el.y + top * k, text: label, fill: colors.muted, fontSize: 12.5 * k },
+        { kind: "Text", ...line, y: el.y + top * k, align: "right", text: formatMoney(amount, el.currency), fill: colors.ink, fontSize: 12.5 * k, fontStyle: "600" },
+        { kind: "Rect", x: line.x, y: el.y + (top + 20) * k, width: line.width, height: 4 * k, cornerRadius: 2 * k, fill: colors.ink, opacity: 0.1 },
+        ...(amount ? [{ kind: "Rect" as const, x: line.x, y: el.y + (top + 20) * k, width: Math.max((line.width * amount) / most, 4 * k), height: 4 * k, cornerRadius: 2 * k, fill: color }] : []),
+      ];
+      return [
+        { ...card(colors), cornerRadius: 14 * k },
+        { kind: "Text", ...line, y: el.y + 16 * k, text: el.title || "Money", fill: colors.ink, fontSize: 14.5 * k, fontStyle: "600" },
+        { kind: "Text", ...line, y: el.y + 37 * k, text: monthName(month), fill: colors.muted, fontSize: 12.5 * k },
+        { kind: "Text", ...text, x: line.x, y: el.y + 61 * k + (34 * k - size) / 2, text: big, fill: colors.ink, fontSize: size, fontStyle: "700", lineHeight: 1 },
+        { kind: "Text", ...line, y: el.y + 97 * k, text: el.entries.length ? (left < 0 ? "more spent than earned" : "left this month") : "Double-click to add something",
+          fill: colors.muted, fontSize: 12.5 * k },
+        ...row("Income", income, MONEY_COLORS.in, 122),
+        ...row("Expenses", spent, MONEY_COLORS.out, 151),
       ];
     }
     case "text":

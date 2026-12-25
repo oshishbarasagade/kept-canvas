@@ -15,6 +15,7 @@ import { DatesDialog } from "./DatesDialog";
 import { ImportDialog } from "./ImportDialog";
 import { BoardDialog, LabelsDialog, PointDialog } from "./ItemDialogs";
 import { LinkDialog } from "./LinkDialog";
+import { MoneyDialog } from "./MoneyDialog";
 import { PhotoDialog } from "./PhotoDialog";
 import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
@@ -153,6 +154,7 @@ function Workspace() {
   const dating = useStore((s) => s.dating !== null);
   const counting = useStore((s) => s.counting !== null);
   const photoId = useStore((s) => s.photoId);
+  const moneyId = useStore((s) => s.moneyId);
   const importing = useStore((s) => s.importing);
   useEffect(startFolderSync, []);
   useEffect(startReminders, []);
@@ -197,6 +199,7 @@ function Workspace() {
       {pointing && <PointDialog />}
       {dating && <DatesDialog />}
       {counting && <CountdownDialog />}
+      {moneyId && <MoneyDialog key={moneyId} id={moneyId} />}
       {photoId && <PhotoDialog key={photoId} id={photoId} />}
       {dialog === "labels" && <LabelsDialog onClose={() => setDialog(null)} />}
       <ContextMenu />

@@ -1,6 +1,7 @@
 import type JSZipType from "jszip";
 import type { WorkspaceDB } from "./db";
 import { EXTENSIONS, sniff } from "./media";
+import { MAX_AMOUNT } from "./money";
 import { parseUrl } from "./url";
 import {
   type Asset,
@@ -18,6 +19,7 @@ import {
   isColor,
   isFile,
   type LinkPreview,
+  type MoneyEntry,
   PHOTO_FILTERS,
   type Point,
   type Settings,
@@ -312,6 +314,21 @@ export function parseElement(
   }
   if (raw.type === "countdown" && typeof raw.title === "string" && isDay(raw.date)) {
     return { ...base, type: "countdown", title: raw.title.replace(/\n/g, " ").slice(0, 200), date: raw.date, ...color };
+  }
+  if (raw.type === "money" && typeof raw.title === "string" && Array.isArray(raw.entries)) {
+    const currency = typeof raw.currency === "string" && /^[A-Z]{3}$/.test(raw.currency) ? raw.currency : "USD";
+    const entries = raw.entries.map((entry: unknown): MoneyEntry => {
+      if (!isObject(entry) || !isId(entry.id) || (entry.kind !== "in" && entry.kind !== "out") || !isDay(entry.day)) throw bad;
+      if (!Number.isSafeInteger(entry.amount) || !isPositive(entry.amount) || entry.amount > MAX_AMOUNT) throw bad;
+      const { id, kind, day, amount } = entry;
+      const words = (v: unknown, length: number) => (typeof v === "string" ? v.replace(/\n/g, " ").slice(0, length) : "");
+      return {
+        id, kind, amount, category: words(entry.category, 40) || "Other", note: words(entry.note, 200), day,
+        ...(entry.monthly === true && { monthly: true as const }),
+        ...(entry.monthly === true && typeof entry.until === "string" && isDay(`${entry.until}-01`) && { until: entry.until }),
+      };
+    });
+    return { ...base, type: "money", title: raw.title.replace(/\n/g, " ").slice(0, 200), currency, entries, ...color };
   }
   if (raw.type === "link" && typeof raw.url === "string" && typeof raw.title === "string") {
     const url = parseUrl(raw.url);

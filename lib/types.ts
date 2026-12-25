@@ -67,6 +67,23 @@ export type EmojiElement = ElementBase & { type: "emoji"; emoji: string; name: s
 /** Counts the days until a day such as "2027-01-31". */
 export type CountdownElement = ElementBase & { type: "countdown"; title: string; date: string; color?: Color };
 
+export type MoneyKind = "in" | "out";
+export type MoneyEntry = {
+  id: string;
+  kind: MoneyKind;
+  /** In whole hundredths of the currency. */
+  amount: number;
+  category: string;
+  note: string;
+  /** A day such as "2027-01-31". */
+  day: string;
+  /** Counts in every month from that day on, up to the month `until`, such as "2027-06". */
+  monthly?: true;
+  until?: string;
+};
+/** Income and expenses, month by month. */
+export type MoneyElement = ElementBase & { type: "money"; title: string; currency: string; entries: MoneyEntry[]; color?: Color };
+
 export type AudioElement = ElementBase & {
   type: "audio";
   assetId: string;
@@ -179,7 +196,8 @@ export type CanvasElement =
   | TableElement
   | BoardElement
   | EmojiElement
-  | CountdownElement;
+  | CountdownElement
+  | MoneyElement;
 
 export type AssetKind = "image" | "video" | "audio";
 
@@ -259,7 +277,7 @@ export const isMedia = (el: CanvasElement): el is MediaElement =>
 export const isFile = (el: CanvasElement): el is MediaElement | AudioElement => isMedia(el) || el.type === "audio";
 
 /** Items that make sense on their own, without a canvas around them. */
-export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link", "table", "board", "emoji", "countdown"].includes(el.type);
+export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link", "table", "board", "emoji", "countdown", "money"].includes(el.type);
 
 /** Items that need a stored file, which includes the pictures of links. */
 export const hasAsset = (
@@ -270,7 +288,7 @@ export const hasAsset = (
 /** An item deleted by the user, which can still be brought back. */
 export type TrashRow = { id: string; deletedAt: number; element: CanvasElement };
 
-export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio", "table", "board", "countdown"] as const;
+export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio", "table", "board", "countdown", "money"] as const;
 export type ColoredType = (typeof COLORED)[number];
 export type ColoredElement = Extract<CanvasElement, { type: ColoredType }>;
 export const isColored = (el: CanvasElement): el is ColoredElement => COLORED.includes(el.type as ColoredType);
@@ -280,6 +298,7 @@ export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame" || el.type === "countdown") return el.title;
+  if (el.type === "money") return [el.title || "Money", ...new Set(el.entries.flatMap((e) => [e.category, e.note]))].filter(Boolean).join("\n");
   if (el.type === "emoji") return `${el.emoji} ${el.name}`;
   if (el.type === "table") return el.cells.map((row) => row.join("\t")).join("\n");
   if (el.type === "arrow") return el.text ?? "";

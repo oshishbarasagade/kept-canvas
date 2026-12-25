@@ -37,6 +37,7 @@ in `npm run dev`, links stay plain.
 | Draw | `R` shape, `A` arrow or line, `D` pencil or eraser, `F` frame |
 | Kanban board | `Q`. **Add card** at the foot of a column, then drag the card on. **Column** in the panel turns any frame into one |
 | Countdown | `C`. Counts the days until a date |
+| Income and expenses | `W`. A card with what is left this month. Double-click it to add amounts, repeat them every month and see where the money went |
 | Voice note | The **⋯** menu of the tools. Records with the microphone, straight onto the canvas |
 | PDF | `P`, or drop it. Its pages become images in a frame, up to 40 |
 | Focus timer | Top right. 25 minutes of work, then 5 minutes of break |
@@ -170,7 +171,8 @@ Pictures are drawn by the installed Chrome or Edge in the background. Claude can
 | `lib/tab-lock.ts` | Lets one tab edit at a time |
 | `components/Canvas.tsx` | Mouse, touch, wheel, drop and paste |
 | `lib/paint.ts` | What each item looks like, for the screen and for image export |
-| `lib/columns.ts`, `lib/cards.ts` | Columns that keep their cards in order, Kanban boards, countdowns |
+| `lib/columns.ts`, `lib/cards.ts` | Columns that keep their cards in order, Kanban boards, countdowns, money |
+| `lib/money.ts` | Sums, months and amounts of the money card |
 | `lib/emoji.ts`, `lib/photo.ts`, `lib/pdf.ts`, `lib/voice.ts`, `lib/focus.ts` | One file for each of these tools |
 | `lib/create.ts`, `lib/connect.ts` | Drawing new items, arrows that stick |
 | `components/ElementNodes.tsx` | Canvas drawing (React-Konva) |

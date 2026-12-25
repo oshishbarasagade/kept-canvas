@@ -1,4 +1,6 @@
-import { type CanvasElement, isFile, textOf, type TodoItem } from "../lib/types";
+import { today } from "../lib/dates";
+import { byCategory, entriesIn, formatMoney, monthOf, shiftMonth, totalsOf } from "../lib/money";
+import { type CanvasElement, isFile, textOf, type MoneyElement, type TodoItem } from "../lib/types";
 import { frameOf, nameOf, shortId, type Workspace } from "./workspace";
 
 /** Turns items into text that is easy to read for a language model. */
@@ -15,11 +17,11 @@ export function formatTime(seconds: number) {
 
 const indent = (text: string, by: string) => text.split("\n").map((line) => by + line).join("\n");
 
-const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-do list", draw: "drawing", board: "canvas card" };
+const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-do list", draw: "drawing", board: "canvas card", money: "money card" };
 export const typeName = (type: CanvasElement["type"]) => TYPE_NAMES[type] ?? type;
 
 export const TYPES = [
-  "note", "text", "todo", "image", "video", "audio", "link", "frame", "table", "board", "shape", "arrow", "draw", "emoji", "countdown",
+  "note", "text", "todo", "image", "video", "audio", "link", "frame", "table", "board", "shape", "arrow", "draw", "emoji", "countdown", "money",
 ] as const satisfies CanvasElement["type"][];
 
 /** "3 notes, 1 video" */
@@ -39,6 +41,25 @@ function label(ws: Workspace, id: string | undefined) {
   if (!el) return "(nothing)";
   const name = nameOf(ws, el);
   return `${name ? `“${name}” ` : ""}(${typeName(el.type)} [${shortId(el.id)}])`;
+}
+
+const MONTHS_SHOWN = 12;
+
+/** The sums of the last months, and every entry of them. Repeating entries count in each month. */
+export function describeMoney(el: MoneyElement, now: string) {
+  if (!el.entries.length) return "(no entries yet)";
+  const money = (amount: number) => formatMoney(amount, el.currency);
+  const blocks = Array.from({ length: MONTHS_SHOWN }, (_, i) => shiftMonth(now, -i)).flatMap((month) => {
+    const entries = entriesIn(el.entries, month);
+    if (!entries.length) return [];
+    const { income, spent, left } = totalsOf(entries);
+    const spending = byCategory(entries).map(([category, amount]) => `${category} ${money(amount)}`).join(", ");
+    return [
+      `${month}: income ${money(income)}, expenses ${money(spent)}, left ${money(left)}${spending ? `. Spent on: ${spending}` : ""}`,
+      ...entries.map((entry) => `    ${entry.day} ${entry.kind === "in" ? "+" : "-"}${money(entry.amount)} ${entry.category}${entry.note ? `: ${entry.note}` : ""}${entry.monthly ? " (every month)" : ""}`),
+    ];
+  });
+  return [`amounts in ${el.currency}, last ${MONTHS_SHOWN} months`, ...blocks].join("\n");
 }
 
 export function describe(ws: Workspace, el: CanvasElement): string {
@@ -78,6 +99,7 @@ export function describe(ws: Workspace, el: CanvasElement): string {
   }
   if (el.type === "emoji") return `${head}: ${el.emoji} ${el.name}`;
   if (el.type === "countdown") return `${head}${color}: ${el.title || "Countdown"}, until ${el.date}`;
+  if (el.type === "money") return `${head}${color}: ${el.title || "Money"}\n${indent(describeMoney(el, monthOf(today())), "    ")}`;
   if (el.type === "frame" && el.stack) return `- column [${shortId(el.id)}]${lock}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "frame") return `${head}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "arrow") {

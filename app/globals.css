@@ -119,6 +119,8 @@
   --color-good: #56b982;
   --color-wait: #c9a45c;
   --color-bad: #e2776f;
+  --color-money-in: #199e70;
+  --color-money-out: #d95926;
   --shadow-chosen: 0 0 #0000;
   --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.2),
     0 12px 32px -8px rgb(0 0 0 / 0.45);

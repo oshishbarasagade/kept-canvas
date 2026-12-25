@@ -178,6 +178,7 @@ function fitTodo(el: TodoElement): TodoElement {
 
 export const TABLE = { x: 10, y: 8, width: 360, column: 56 };
 export const COUNTDOWN = { width: 250, height: 138 };
+export const MONEY = { width: 280, height: 190 };
 export const BOARD = { width: 250, height: 72 };
 
 /** Position of every row below the top of a table. The highest cell decides. */

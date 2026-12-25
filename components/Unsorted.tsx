@@ -1,5 +1,6 @@
 import { AudioLines, Globe, Inbox, Paperclip, Play, SquareArrowOutUpLeft, Trash2, X } from "lucide-react";
 import { type PointerEvent, useRef, useState } from "react";
+import { formatMoney, monthOf, monthTotals } from "@/lib/money";
 import { countdownWords, formatTime } from "@/lib/paint";
 import { wordsOf } from "@/lib/rich";
 import { nameOfCanvas, useStore } from "@/lib/store";
@@ -260,6 +261,17 @@ function Card({ el }: { el: CanvasElement }) {
         <p className="truncate font-semibold">{el.title || "Countdown"}</p>
         <p className="font-semibold" style={{ color: title }}>
           {countdownWords(el, look.today).join(" ")}
+        </p>
+      </div>
+    );
+  }
+  if (el.type === "money") {
+    const { fill, ink, muted } = cardOf(el, look);
+    return (
+      <div className="p-3" style={{ background: fill, color: ink }}>
+        <p className="truncate font-semibold">{el.title || "Money"}</p>
+        <p className="truncate" style={{ color: muted }}>
+          {formatMoney(monthTotals(el, monthOf(look.today)).left, el.currency)} left this month
         </p>
       </div>
     );

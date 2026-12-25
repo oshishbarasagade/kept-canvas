@@ -32,7 +32,7 @@ import {
 export const TOOLS = [
   "select", "note", "text", "todo", "table", "image", "video", "audio",
   "shape", "arrow", "draw", "frame", "board", "link", "screenshot", "emoji",
-  "kanban", "countdown", "voice", "pdf",
+  "kanban", "countdown", "money", "voice", "pdf",
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
@@ -104,6 +104,8 @@ type State = {
   dating: { id: string; index: number } | null;
   /** The countdown being added or changed. */
   counting: { id?: string; at: Point } | null;
+  /** The money card that is open. */
+  moneyId: string | null;
   /** The image being cropped. */
   photoId: string | null;
   /** The part of a note that a link to another item goes into. */
@@ -161,6 +163,7 @@ export const initialState: State = {
   boarding: null,
   dating: null,
   counting: null,
+  moneyId: null,
   photoId: null,
   pointing: null,
   trail: [],
@@ -405,6 +408,7 @@ export function beginEdit(id: string) {
   if (el?.locked) return;
   if (el?.type === "link") return set({ linking: { id, at: el } });
   if (el?.type === "countdown") return set({ counting: { id, at: el } });
+  if (el?.type === "money") return set({ moneyId: id });
   if (el?.type === "image" && !el.animated) return set({ photoId: id });
   if (!el || !["note", "text", "frame", "todo", "table", "arrow"].includes(el.type)) return;
   editOrigin = el;

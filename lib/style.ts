@@ -15,6 +15,9 @@ export const PAPER: Record<NoteColor, { label: string; fill: string; ink: string
   graphite: { label: "Graphite", fill: "#3a3b43", ink: "#ecebe7" },
 };
 
+/** Income and expenses. Also told apart by people who can't see red or green. */
+export const MONEY_COLORS = { in: "#199e70", out: "#d95926" };
+
 /** Line colours, readable on dark and on light canvases. The first one follows the canvas. */
 const LINES: Record<Exclude<NoteColor, "paper">, string> = {
   sand: "#cfa54b",
@@ -143,7 +146,7 @@ export function frameOf(el: { color?: Color; fill?: number }, look: Look) {
 
 /** Colour of a swatch for the given kind of item. */
 export const swatchOf = (type: ColoredType, color: Color, look: Look) =>
-  type === "link" || type === "audio" || type === "board" || type === "countdown"
+  type === "link" || type === "audio" || type === "board" || type === "countdown" || type === "money"
     ? cardOf({ color }, look).fill
     : type === "note" || type === "todo" || type === "table"
       ? isHex(color) ? color : PAPER[color].fill

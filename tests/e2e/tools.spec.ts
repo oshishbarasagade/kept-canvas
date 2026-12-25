@@ -21,17 +21,20 @@ test("the toolbar has all tools", async ({ page }) => {
     "Shape", "Arrow", "Draw", "Frame", "Add canvas", "More tools",
   ]);
   await page.getByRole("button", { name: "More tools" }).click();
-  for (const name of ["Add link", "Screenshot", "Kanban board", "Countdown", "Voice note", "Open a PDF"]) {
+  for (const name of ["Add link", "Screenshot", "Kanban board", "Countdown", "Money", "Voice note", "Open a PDF"]) {
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }
   await page.keyboard.press("Escape");
   // Neither the full nor the shortened toolbar reaches the trash below it.
   for (const height of [800, 760, 640]) {
     await page.setViewportSize({ width: 1280, height });
-    const bar = (await page.getByRole("toolbar", { name: "Tools" }).boundingBox())!;
-    const trash = (await page.getByRole("button", { name: "Trash" }).boundingBox())!;
-    expect(bar.y).toBeGreaterThan(44);
-    expect(bar.y + bar.height).toBeLessThan(trash.y);
+    // The toolbar follows the new height a moment later.
+    await expect(async () => {
+      const bar = (await page.getByRole("toolbar", { name: "Tools" }).boundingBox())!;
+      const trash = (await page.getByRole("button", { name: "Trash" }).boundingBox())!;
+      expect(bar.y).toBeGreaterThan(44);
+      expect(bar.y + bar.height).toBeLessThan(trash.y);
+    }).toPass({ timeout: 3000 });
   }
 });
 

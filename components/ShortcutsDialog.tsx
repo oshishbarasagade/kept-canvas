@@ -11,7 +11,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["Note, text, to-do", "N  T  K"],
       ["Emojis", "E"],
       ["Table, canvas", "G  B"],
-      ["Kanban, countdown", "Q  C"],
+      ["Kanban, countdown, money", "Q  C  W"],
       ["Open a PDF", "P"],
       ["Image, video, audio", "I  M  U"],
       ["Shape, arrow", "R  A"],

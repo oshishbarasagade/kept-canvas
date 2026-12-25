@@ -1,7 +1,8 @@
 import { COLUMN, nextInColumn } from "./columns";
-import { COUNTDOWN, fit, NOTE } from "./measure";
-import { commit, createAndEdit, getState, select, topZ, toolColor } from "./store";
-import type { CountdownElement, FrameElement, NoteColor, Point } from "./types";
+import { COUNTDOWN, fit, MONEY, NOTE } from "./measure";
+import { guessCurrency } from "./money";
+import { commit, createAndEdit, getState, select, topZ, toolColor, useStore } from "./store";
+import type { CountdownElement, FrameElement, MoneyElement, NoteColor, Point } from "./types";
 
 const COLUMNS: [title: string, color: NoteColor][] = [["To do", "sky"], ["Doing", "sand"], ["Done", "sage"]];
 
@@ -51,4 +52,25 @@ export function addCountdown(title: string, date: string, at: Point) {
 export function changeCountdown(id: string, title: string, date: string) {
   const el = getState().elements[id];
   if (el?.type === "countdown" && !el.locked) commit({ [id]: { ...el, title, date } });
+}
+
+/** A new card for income and expenses, which opens right away. */
+export function addMoney(at: Point) {
+  const { width, height } = MONEY;
+  const { canvasId, elements } = getState();
+  // The same currency as before, if there is one already.
+  const other = Object.values(elements).findLast((el) => el.type === "money");
+  const currency = other?.currency ?? guessCurrency(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language);
+  const el: MoneyElement = {
+    id: crypto.randomUUID(), canvasId, type: "money", title: "", currency, entries: [], z: topZ() + 1,
+    x: at.x - width / 2, y: at.y - height / 2, width, height, ...toolColor("money"),
+  };
+  commit({ [el.id]: el }, { immediate: true });
+  select([el.id]);
+  useStore.setState({ moneyId: el.id, tool: "select" });
+}
+
+export function changeMoney(id: string, change: Partial<Pick<MoneyElement, "title" | "currency" | "entries">>) {
+  const el = getState().elements[id];
+  if (el?.type === "money" && !el.locked) commit({ [id]: { ...el, ...change } }, { immediate: true });
 }

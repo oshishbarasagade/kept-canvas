@@ -37,6 +37,7 @@ import {
   Trash2,
   Type,
   Ungroup,
+  Wallet,
 } from "lucide-react";
 import { type MouseEvent, useState } from "react";
 import { duplicateSelection, moveToLayer, openLink, toggleBend, toggleLinkPart, toggleLock } from "@/lib/actions";
@@ -85,6 +86,9 @@ function ownActions(el: CanvasElement, playerId: string | null, playing: boolean
   }
   if (el.type === "countdown" && !el.locked) {
     return [{ label: "Edit", name: "Edit countdown", icon: Pencil, run: () => beginEdit(el.id) }];
+  }
+  if (el.type === "money" && !el.locked) {
+    return [{ label: "Open", name: "Open money", icon: Wallet, run: () => beginEdit(el.id) }];
   }
   if (el.type === "frame" && !el.locked) {
     return [{ label: "Column", name: "Keep in a column", icon: Columns3, on: !!el.stack, run: () => toggleColumn(el.id) }];

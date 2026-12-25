@@ -4,7 +4,7 @@ import { Layer, Stage } from "react-konva";
 import { openLink, tickTask } from "@/lib/actions";
 import { seekAudio, toggleAudio } from "@/lib/audio";
 import { forgetCopied, onCopyEvent, pasteFrom } from "@/lib/clipboard";
-import { addCard, addKanban } from "@/lib/cards";
+import { addCard, addKanban, addMoney } from "@/lib/cards";
 import { columnFoot } from "@/lib/columns";
 import { beginCreation, type Creation, isDrawingTool } from "@/lib/create";
 import { withContents, withGroups } from "@/lib/frames";
@@ -42,8 +42,8 @@ const SNAP_DISTANCE = 6;
 /** How close to a thin line a click still counts, on screen. */
 const REACH = { mouse: 6, touch: 14 };
 
-type PlaceTool = "note" | "text" | "todo" | "link" | "table" | "board" | "kanban" | "countdown";
-const PLACE_TOOLS: string[] = ["note", "text", "todo", "link", "table", "board", "kanban", "countdown"] satisfies PlaceTool[];
+type PlaceTool = "note" | "text" | "todo" | "link" | "table" | "board" | "kanban" | "countdown" | "money";
+const PLACE_TOOLS: string[] = ["note", "text", "todo", "link", "table", "board", "kanban", "countdown", "money"] satisfies PlaceTool[];
 
 type Gesture =
   | { kind: "pan"; start: Point; viewport: Viewport }
@@ -102,6 +102,7 @@ function place(tool: PlaceTool, at: Point) {
   if (tool === "board") return useStore.setState({ boarding: { at }, tool: "select" });
   if (tool === "link") return useStore.setState({ linking: { at }, tool: "select" });
   if (tool === "countdown") return useStore.setState({ counting: { at }, tool: "select" });
+  if (tool === "money") return addMoney(at);
   if (tool === "kanban") {
     useStore.setState({ tool: "select" });
     return addKanban(at);

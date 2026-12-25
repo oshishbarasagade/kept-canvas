@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseElement } from "@/lib/backup";
-import { byCategory, entriesIn, formatMoney, guessCurrency, monthTotals, parseAmount, shiftMonth, withEntry, withoutEntry } from "@/lib/money";
+import { byCategory, byClient, entriesIn, formatMoney, guessCurrency, monthTotals, parseAmount, sameClient, shiftMonth, withEntry, withoutEntry } from "@/lib/money";
 import type { MoneyElement, MoneyEntry } from "@/lib/types";
 import { describeMoney } from "../../mcp/describe";
 
@@ -43,6 +43,21 @@ describe("months", () => {
     expect(byCategory(entriesIn(entries, "2026-12"))).toEqual([["Home", 1000], ["Food", 150]]);
   });
 
+  it("adds up what clients paid", () => {
+    const paid = (change: Partial<MoneyEntry>) => entry({ kind: "in", client: "Asha", ...change });
+    const entries = [
+      paid({ amount: 100, day: "2026-11-05" }), paid({ amount: 300 }), paid({ amount: 9, day: "2027-01-01" }), paid({ kind: "out", amount: 5 }),
+      paid({ client: "Nawab", amount: 1000, day: "2026-10-31", monthly: true }),
+      paid({ client: "Old", amount: 20, day: "2025-12-01", monthly: true, until: "2026-02" }),
+      entry({ kind: "in", amount: 77 }),
+    ];
+    expect(byClient(entries, "2026-12")).toEqual([
+      { client: "Nawab", paid: 1000, total: 3000 }, { client: "Asha", paid: 300, total: 400 }, { client: "Old", paid: 0, total: 60 },
+    ]);
+    expect(sameClient(entries, "  asha ")).toBe("Asha");
+    expect(sameClient(entries, "New  Client")).toBe("New Client");
+  });
+
   it("keeps the past when a repeating entry changes or ends", () => {
     const sums = (entries: MoneyEntry[]) => ["2026-11", "2026-12", "2027-01"].map((month) => monthTotals({ entries }, month).spent);
     expect(sums(withoutEntry([rent], "rent", "2026-12"))).toEqual([1000, 0, 0]);
@@ -54,7 +69,7 @@ describe("months", () => {
 });
 
 describe("a saved money card", () => {
-  const card = { id: "m", canvasId: "c", type: "money", x: 0, y: 0, width: 280, height: 190, z: 1, title: "Home", currency: "INR", entries: [entry({ monthly: true, until: "2027-02" })] };
+  const card = { id: "m", canvasId: "c", type: "money", x: 0, y: 0, width: 280, height: 190, z: 1, title: "Home", currency: "INR", entries: [entry({ monthly: true, until: "2027-02", client: "Asha" })] };
   const read = (raw: object) => parseElement(raw, () => undefined);
 
   it("is read back, and refused when it is broken", () => {

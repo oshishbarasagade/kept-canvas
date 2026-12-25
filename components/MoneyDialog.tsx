@@ -1,12 +1,12 @@
 import {
   Briefcase, Bus, CalendarDays, ChartLine, ChevronDown, ChevronLeft, ChevronRight, CircleDashed, Clapperboard, Gift, GraduationCap, HeartPulse,
-  House, Laptop, type LucideIcon, Plane, Receipt, Repeat, ShoppingBag, Store, Trash2, Utensils, X,
+  House, Laptop, type LucideIcon, Plane, Receipt, Repeat, ShoppingBag, Store, Trash2, UserRound, Utensils, X,
 } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { changeMoney } from "@/lib/cards";
 import { describeDay } from "@/lib/dates";
 import {
-  byCategory, CATEGORIES, CURRENCIES, entriesIn, formatMoney, monthName, monthOf, monthTotals, parseAmount, shiftMonth, totalsOf, withEntry, withoutEntry,
+  byCategory, byClient, CATEGORIES, clientsOf, CURRENCIES, entriesIn, formatMoney, monthName, monthOf, monthTotals, parseAmount, sameClient, shiftMonth, totalsOf, withEntry, withoutEntry,
 } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import type { MoneyElement, MoneyEntry, MoneyKind } from "@/lib/types";
@@ -115,6 +115,7 @@ export function MoneyDialog({ id }: { id: string }) {
             </div>
 
             <Months el={el} month={month} money={money} onChoose={go} />
+            <Clients el={el} month={month} money={money} />
             <Spending entries={entries} spent={spent} money={money} />
           </div>
 
@@ -124,6 +125,7 @@ export function MoneyDialog({ id }: { id: string }) {
               entry={editing}
               kind={kind}
               currency={el.currency}
+              others={el.entries}
               today={today}
               day={month === monthOf(today) ? today : `${month}-01`}
               onSave={save}
@@ -227,20 +229,49 @@ function Spending({ entries, spent, money }: { entries: MoneyEntry[]; spent: num
   );
 }
 
+function Clients({ el, month, money }: { el: MoneyElement; month: string; money: (amount: number) => string }) {
+  const list = byClient(el.entries, month);
+  if (!list.length) return null;
+  const most = Math.max(list[0]!.paid, 1);
+  return (
+    <section aria-label="Clients" className="mt-5">
+      <h3 className={`mb-1.5 font-medium text-muted ${SMALL}`}>Clients</h3>
+      <ul className="flex flex-col gap-2.5">
+        {list.map(({ client, paid, total }) => (
+          <li key={client}>
+            <span className="flex gap-2">
+              <span className="min-w-0 flex-1 truncate" title={client}>{client}</span>
+              <span className="font-medium tabular-nums">{money(paid)}</span>
+            </span>
+            <span className="mt-1 block h-1 rounded-full bg-tint/[0.08]">
+              {paid > 0 && <span className="block h-full rounded-full bg-money-in" style={{ width: `max(4px, ${(paid / most) * 100}%)` }} />}
+            </span>
+            {total !== paid && <span className={`mt-1 block text-muted ${SMALL}`}>{money(total)} in total so far</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 type FormProps = {
   entry: MoneyEntry | null;
   kind: MoneyKind;
   currency: string;
+  /** The entries there are, for the names of their clients. */
+  others: MoneyEntry[];
   today: string;
   day: string;
   onSave: (entry: MoneyEntry) => void;
   onCancel: () => void;
 };
 
-function EntryForm({ entry, currency, today, onSave, onCancel, ...start }: FormProps) {
+function EntryForm({ entry, currency, others, today, onSave, onCancel, ...start }: FormProps) {
   const [kind, setKind] = useState(entry?.kind ?? start.kind);
   const [text, setText] = useState(entry ? String(entry.amount / 100) : "");
   const [category, setCategory] = useState(entry?.category ?? CATEGORIES[kind][0]!);
+  const [client, setClient] = useState(entry?.client ?? "");
+  const names = useId();
   const [note, setNote] = useState(entry?.note ?? "");
   const [day, setDay] = useState(entry?.day ?? start.day);
   const [monthly, setMonthly] = useState(!!entry?.monthly);
@@ -252,8 +283,11 @@ function EntryForm({ entry, currency, today, onSave, onCancel, ...start }: FormP
   function submit(event: FormEvent) {
     event.preventDefault();
     if (amount === null) return field.current?.focus();
+    // Without this entry, so that a wrong spelling can still be corrected.
+    const who = sameClient(others.filter((other) => other.id !== entry?.id), client);
     onSave({
       id: entry?.id ?? crypto.randomUUID(), kind, amount, category, note: note.trim(), day,
+      ...(who && { client: who }),
       ...(monthly && { monthly }), ...(monthly && entry?.until && { until: entry.until }),
     });
   }
@@ -304,6 +338,24 @@ function EntryForm({ entry, currency, today, onSave, onCancel, ...start }: FormP
           className={`${FIELD} min-w-0 flex-1 px-3 select-text`}
         />
       </div>
+      <label className={`${FIELD} mt-2 flex items-center gap-2 px-3 focus-within:ring-tint/30`}>
+        <UserRound size={14} strokeWidth={1.8} className="shrink-0 text-muted" />
+        <input
+          aria-label="Client"
+          placeholder={kind === "in" ? "Client (optional)" : "Client or shop (optional)"}
+          list={names}
+          autoComplete="off"
+          value={client}
+          maxLength={80}
+          onChange={(event) => setClient(event.target.value)}
+          className="h-full min-w-0 flex-1 bg-transparent outline-none select-text placeholder:text-faint"
+        />
+        <datalist id={names}>
+          {clientsOf(others).map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      </label>
       {wrong && <p role="alert" className={`mt-1.5 text-bad ${SMALL}`}>Type an amount above zero, such as 1500 or 49.50</p>}
 
       <div role="radiogroup" aria-label="Category" className="mt-2.5 flex flex-wrap gap-1.5">
@@ -378,7 +430,8 @@ type RowProps = { entry: MoneyEntry; today: string; value: string; active: boole
 
 function Row({ entry, today, value, active, onEdit, onDelete }: RowProps) {
   const Icon = ICONS[entry.category] ?? CircleDashed;
-  const name = entry.note || entry.category;
+  const name = entry.note || entry.client || entry.category;
+  const about = [name !== entry.client && entry.client, name !== entry.category && entry.category].filter(Boolean).join(" · ");
   return (
     <li className={`group -mx-2 flex items-center rounded-[10px] transition-colors hover:bg-hover ${active ? "bg-hover" : ""}`}>
       <button type="button" aria-label={`Change ${name}, ${value}`} onClick={onEdit} className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-2 text-left">
@@ -388,9 +441,11 @@ function Row({ entry, today, value, active, onEdit, onDelete }: RowProps) {
         <span className="min-w-0 flex-1">
           <span className="block truncate">{name}</span>
           <span className={`flex items-center gap-1 text-muted ${SMALL}`}>
-            {entry.note && `${entry.category} · `}
-            {describeDay(entry.day, today).text}
-            {entry.monthly && <Repeat size={11} strokeWidth={2} aria-label="Every month" className="ml-0.5" />}
+            <span className="truncate">
+              {about && `${about} · `}
+              {describeDay(entry.day, today).text}
+            </span>
+            {entry.monthly && <Repeat size={11} strokeWidth={2} aria-label="Every month" className="ml-0.5 shrink-0" />}
           </span>
         </span>
         <span className="font-medium tabular-nums">{entry.kind === "in" ? "+" : "−"}{value}</span>

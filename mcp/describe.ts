@@ -56,7 +56,7 @@ export function describeMoney(el: MoneyElement, now: string) {
     const spending = byCategory(entries).map(([category, amount]) => `${category} ${money(amount)}`).join(", ");
     return [
       `${month}: income ${money(income)}, expenses ${money(spent)}, left ${money(left)}${spending ? `. Spent on: ${spending}` : ""}`,
-      ...entries.map((entry) => `    ${entry.day} ${entry.kind === "in" ? "+" : "-"}${money(entry.amount)} ${entry.category}${entry.note ? `: ${entry.note}` : ""}${entry.monthly ? " (every month)" : ""}`),
+      ...entries.map((entry) => `    ${entry.day} ${entry.kind === "in" ? "+" : "-"}${money(entry.amount)} ${entry.category}${entry.client ? `, client: ${entry.client}` : ""}${entry.note ? `: ${entry.note}` : ""}${entry.monthly ? " (every month)" : ""}`),
     ];
   });
   return [`amounts in ${el.currency}, last ${MONTHS_SHOWN} months`, ...blocks].join("\n");

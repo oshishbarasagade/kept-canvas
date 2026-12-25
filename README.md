@@ -37,7 +37,7 @@ in `npm run dev`, links stay plain.
 | Draw | `R` shape, `A` arrow or line, `D` pencil or eraser, `F` frame |
 | Kanban board | `Q`. **Add card** at the foot of a column, then drag the card on. **Column** in the panel turns any frame into one |
 | Countdown | `C`. Counts the days until a date |
-| Income and expenses | `W`. A card with what is left this month. Double-click it to add amounts, repeat them every month and see where the money went |
+| Income and expenses | `W`. A card with what is left this month. Double-click it to add amounts, note the client, repeat them every month and see who paid and where the money went |
 | Voice note | The **⋯** menu of the tools. Records with the microphone, straight onto the canvas |
 | PDF | `P`, or drop it. Its pages become images in a frame, up to 40 |
 | Focus timer | Top right. 25 minutes of work, then 5 minutes of break |

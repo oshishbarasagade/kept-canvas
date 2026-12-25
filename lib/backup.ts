@@ -324,6 +324,7 @@ export function parseElement(
       const words = (v: unknown, length: number) => (typeof v === "string" ? v.replace(/\n/g, " ").slice(0, length) : "");
       return {
         id, kind, amount, category: words(entry.category, 40) || "Other", note: words(entry.note, 200), day,
+        ...(words(entry.client, 80).trim() && { client: words(entry.client, 80).trim() }),
         ...(entry.monthly === true && { monthly: true as const }),
         ...(entry.monthly === true && typeof entry.until === "string" && isDay(`${entry.until}-01`) && { until: entry.until }),
       };

@@ -21,6 +21,17 @@ test("income and expenses of a month", async ({ page }) => {
   await add("Expense", "12500.50", "Home");
   await expect(left).toHaveText("₹37,499.50");
 
+  // The second spelling is the same client.
+  await dialog.getByLabel("Client", { exact: true }).fill("Nawab Builders");
+  await add("Income", "8000", "Freelance");
+  await dialog.getByLabel("Client", { exact: true }).fill("nawab builders");
+  await add("Income", "2000", "Freelance");
+  const clients = dialog.getByRole("region", { name: "Clients" });
+  await expect(clients.getByRole("listitem")).toHaveCount(1);
+  await expect(clients).toContainText("₹10,000");
+  for (let i = 0; i < 2; i++) await dialog.getByRole("button", { name: /^Delete Nawab/ }).first().click();
+  await expect(clients).toBeHidden();
+
   // Only the salary repeats.
   await dialog.getByRole("button", { name: "Next month" }).click();
   await expect(left).toHaveText("₹50,000");

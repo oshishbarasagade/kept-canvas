@@ -77,6 +77,33 @@ export function byCategory(entries: MoneyEntry[]): [category: string, amount: nu
   return [...sums].sort((a, b) => b[1] - a[1]);
 }
 
+/** All names used so far, the latest first. */
+export const clientsOf = (entries: MoneyEntry[]) => [...new Set(entries.flatMap((entry) => entry.client ?? []).reverse())];
+
+/** The client as it was written before, so that "asha" and "Asha" are one. */
+export function sameClient(entries: MoneyEntry[], name: string) {
+  const clean = name.trim().replace(/\s+/g, " ");
+  return clientsOf(entries).find((other) => other.toLowerCase() === clean.toLowerCase()) ?? clean;
+}
+
+/** What each client paid in a month, and in all months up to it. The largest first. */
+export function byClient(entries: MoneyEntry[], month: string): { client: string; paid: number; total: number }[] {
+  const sums = new Map<string, { client: string; paid: number; total: number }>();
+  const [year, index] = month.split("-").map(Number) as [number, number];
+  for (const { kind, client, amount, day, monthly, until } of entries) {
+    const first = monthOf(day);
+    if (kind !== "in" || !client || first > month) continue;
+    const last = !monthly ? first : until && until < month ? until : month;
+    const [lastYear, lastIndex] = last.split("-").map(Number) as [number, number];
+    const [firstYear, firstIndex] = first.split("-").map(Number) as [number, number];
+    const sum = sums.get(client) ?? { client, paid: 0, total: 0 };
+    sum.total += amount * ((lastYear - firstYear) * 12 + lastIndex - firstIndex + 1);
+    if (lastYear === year && lastIndex === index) sum.paid += amount;
+    sums.set(client, sum);
+  }
+  return [...sums.values()].sort((a, b) => b.paid - a.paid || b.total - a.total);
+}
+
 /** Takes an entry out. One that repeats ends before `month`, so that the months before keep their sums. */
 export function withoutEntry(entries: MoneyEntry[], id: string, month: string): MoneyEntry[] {
   return entries.flatMap((entry) => {

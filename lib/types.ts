@@ -75,6 +75,8 @@ export type MoneyEntry = {
   amount: number;
   category: string;
   note: string;
+  /** Who paid, or who was paid. */
+  client?: string;
   /** A day such as "2027-01-31". */
   day: string;
   /** Counts in every month from that day on, up to the month `until`, such as "2027-06". */
@@ -298,7 +300,7 @@ export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame" || el.type === "countdown") return el.title;
-  if (el.type === "money") return [el.title || "Money", ...new Set(el.entries.flatMap((e) => [e.category, e.note]))].filter(Boolean).join("\n");
+  if (el.type === "money") return [el.title || "Money", ...new Set(el.entries.flatMap((e) => [e.category, e.note, e.client]))].filter(Boolean).join("\n");
   if (el.type === "emoji") return `${el.emoji} ${el.name}`;
   if (el.type === "table") return el.cells.map((row) => row.join("\t")).join("\n");
   if (el.type === "arrow") return el.text ?? "";

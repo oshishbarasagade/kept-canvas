@@ -77,6 +77,10 @@ export type MoneyEntry = {
   note: string;
   /** Who paid, or who was paid. */
   client?: string;
+  /** Income that has not arrived yet. It counts in no month. */
+  unpaid?: true;
+  /** The day it had while it was unpaid. */
+  billed?: string;
   /** A day such as "2027-01-31". */
   day: string;
   /** Counts in every month from that day on, up to the month `until`, such as "2027-06". */
@@ -84,7 +88,7 @@ export type MoneyEntry = {
   until?: string;
 };
 /** Income and expenses, month by month. */
-export type MoneyElement = ElementBase & { type: "money"; title: string; currency: string; entries: MoneyEntry[]; color?: Color };
+export type MoneyElement = ElementBase & { type: "money"; title: string; currency: string; entries: MoneyEntry[]; clients?: string[]; color?: Color };
 
 export type AudioElement = ElementBase & {
   type: "audio";
@@ -300,7 +304,7 @@ export function textOf(el: CanvasElement): string {
   if (el.type === "note" || el.type === "text") return el.text;
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame" || el.type === "countdown") return el.title;
-  if (el.type === "money") return [el.title || "Money", ...new Set(el.entries.flatMap((e) => [e.category, e.note, e.client]))].filter(Boolean).join("\n");
+  if (el.type === "money") return [el.title || "Money", ...new Set([...(el.clients ?? []), ...el.entries.flatMap((e) => [e.category, e.note, e.client])])].filter(Boolean).join("\n");
   if (el.type === "emoji") return `${el.emoji} ${el.name}`;
   if (el.type === "table") return el.cells.map((row) => row.join("\t")).join("\n");
   if (el.type === "arrow") return el.text ?? "";

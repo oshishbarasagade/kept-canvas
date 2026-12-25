@@ -317,19 +317,22 @@ export function parseElement(
   }
   if (raw.type === "money" && typeof raw.title === "string" && Array.isArray(raw.entries)) {
     const currency = typeof raw.currency === "string" && /^[A-Z]{3}$/.test(raw.currency) ? raw.currency : "USD";
+    const words = (v: unknown, length: number) => (typeof v === "string" ? v.replace(/\n/g, " ").slice(0, length) : "");
     const entries = raw.entries.map((entry: unknown): MoneyEntry => {
       if (!isObject(entry) || !isId(entry.id) || (entry.kind !== "in" && entry.kind !== "out") || !isDay(entry.day)) throw bad;
       if (!Number.isSafeInteger(entry.amount) || !isPositive(entry.amount) || entry.amount > MAX_AMOUNT) throw bad;
       const { id, kind, day, amount } = entry;
-      const words = (v: unknown, length: number) => (typeof v === "string" ? v.replace(/\n/g, " ").slice(0, length) : "");
       return {
         id, kind, amount, category: words(entry.category, 40) || "Other", note: words(entry.note, 200), day,
         ...(words(entry.client, 80).trim() && { client: words(entry.client, 80).trim() }),
+        ...(entry.unpaid === true && kind === "in" && entry.monthly !== true && { unpaid: true as const }),
+        ...(isDay(entry.billed) && { billed: entry.billed }),
         ...(entry.monthly === true && { monthly: true as const }),
         ...(entry.monthly === true && typeof entry.until === "string" && isDay(`${entry.until}-01`) && { until: entry.until }),
       };
     });
-    return { ...base, type: "money", title: raw.title.replace(/\n/g, " ").slice(0, 200), currency, entries, ...color };
+    const clients = Array.isArray(raw.clients) ? [...new Set(raw.clients.map((name) => words(name, 80).trim()))].filter(Boolean) : [];
+    return { ...base, type: "money", title: raw.title.replace(/\n/g, " ").slice(0, 200), currency, entries, ...(clients.length && { clients }), ...color };
   }
   if (raw.type === "link" && typeof raw.url === "string" && typeof raw.title === "string") {
     const url = parseUrl(raw.url);

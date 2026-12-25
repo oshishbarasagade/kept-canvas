@@ -70,7 +70,7 @@ export function addMoney(at: Point) {
   useStore.setState({ moneyId: el.id, tool: "select" });
 }
 
-export function changeMoney(id: string, change: Partial<Pick<MoneyElement, "title" | "currency" | "entries">>) {
+export function changeMoney(id: string, change: Partial<Pick<MoneyElement, "title" | "currency" | "entries" | "clients">>) {
   const el = getState().elements[id];
   if (el?.type === "money" && !el.locked) commit({ [id]: { ...el, ...change } }, { immediate: true });
 }

@@ -25,7 +25,7 @@ import {
   todoRows,
   todoTextWidth,
 } from "./measure";
-import { formatMoney, monthName, monthOf, monthTotals } from "./money";
+import { formatMoney, monthName, monthOf, monthTotals, totalsOf, unpaidOf } from "./money";
 import { getState, nameOfCanvas } from "./store";
 import { cardOf, FILL, fillOf, frameOf, MONEY_COLORS, type Look, lineColor, PAPER, paperOf, RADIUS } from "./style";
 import type { AudioElement, CanvasElement, CountdownElement, LinkElement, NoteElement, Point, TodoElement } from "./types";
@@ -397,6 +397,7 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
       const line = { ...oneLine, x: el.x + 20 * k, width: el.width - 40 * k };
       const month = monthOf(look.today);
       const { income, spent, left } = monthTotals(el, month);
+      const due = totalsOf(unpaidOf(el.entries)).income;
       const most = Math.max(income, spent, 1);
       const big = formatMoney(left, el.currency);
       // Long amounts get smaller instead of being cut off.
@@ -412,7 +413,7 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
         { kind: "Text", ...line, y: el.y + 16 * k, text: el.title || "Money", fill: colors.ink, fontSize: 14.5 * k, fontStyle: "600" },
         { kind: "Text", ...line, y: el.y + 37 * k, text: monthName(month), fill: colors.muted, fontSize: 12.5 * k },
         { kind: "Text", ...text, x: line.x, y: el.y + 61 * k + (34 * k - size) / 2, text: big, fill: colors.ink, fontSize: size, fontStyle: "700", lineHeight: 1 },
-        { kind: "Text", ...line, y: el.y + 97 * k, text: el.entries.length ? (left < 0 ? "more spent than earned" : "left this month") : "Double-click to add something",
+        { kind: "Text", ...line, y: el.y + 97 * k, text: el.entries.length ? `${left < 0 ? "more spent than earned" : "left this month"}${due ? ` · ${formatMoney(due, el.currency)} to be paid` : ""}` : "Double-click to add something",
           fill: colors.muted, fontSize: 12.5 * k },
         ...row("Income", income, MONEY_COLORS.in, 122),
         ...row("Expenses", spent, MONEY_COLORS.out, 151),

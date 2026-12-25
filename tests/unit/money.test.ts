@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseElement } from "@/lib/backup";
-import { byCategory, byClient, entriesIn, formatMoney, guessCurrency, monthTotals, parseAmount, sameClient, shiftMonth, withEntry, withoutEntry } from "@/lib/money";
+import { byCategory, byClient, clientsOf, entriesIn, formatMoney, guessCurrency, monthTotals, parseAmount, renameClient, sameClient, shiftMonth, unpaidOf, withClient, withEntry, withoutClient, withoutEntry, withPaid, withUnpaid } from "@/lib/money";
 import type { MoneyElement, MoneyEntry } from "@/lib/types";
 import { describeMoney } from "../../mcp/describe";
 
 const entry = (change: Partial<MoneyEntry>): MoneyEntry =>
   ({ id: "a", kind: "out", amount: 100, category: "Food", note: "", day: "2026-12-10", ...change });
+
+const card = { id: "m", canvasId: "c", type: "money", x: 0, y: 0, width: 280, height: 190, z: 1, title: "Home", currency: "INR", clients: ["Asha", "Studio"], entries: [entry({ monthly: true, until: "2027-02", client: "Asha" })] };
 
 describe("amounts", () => {
   it("reads what people type", () => {
@@ -51,11 +53,36 @@ describe("months", () => {
       paid({ client: "Old", amount: 20, day: "2025-12-01", monthly: true, until: "2026-02" }),
       entry({ kind: "in", amount: 77 }),
     ];
-    expect(byClient(entries, "2026-12")).toEqual([
-      { client: "Nawab", paid: 1000, total: 3000 }, { client: "Asha", paid: 300, total: 400 }, { client: "Old", paid: 0, total: 60 },
+    expect(byClient({ entries, clients: ["New one"] }, "2026-12")).toEqual([
+      { client: "Nawab", paid: 1000, total: 3000, due: 0 }, { client: "Asha", paid: 300, total: 400, due: 0 }, { client: "Old", paid: 0, total: 60, due: 0 }, { client: "New one", paid: 0, total: 0, due: 0 },
     ]);
-    expect(sameClient(entries, "  asha ")).toBe("Asha");
-    expect(sameClient(entries, "New  Client")).toBe("New Client");
+    expect(sameClient({ entries }, "  asha ")).toBe("Asha");
+    expect(sameClient({ entries }, "New  Client")).toBe("New Client");
+  });
+
+  it("counts money when it arrives", () => {
+    const work = entry({ kind: "in", client: "Asha", unpaid: true, day: "2026-11-20" });
+    expect(["2026-11", "2026-12"].map((month) => monthTotals({ entries: [work] }, month).income)).toEqual([0, 0]);
+    expect(byClient({ entries: [work] }, "2026-12")).toEqual([{ client: "Asha", paid: 0, total: 0, due: 100 }]);
+    const paid = withPaid([work], ["a"], "2026-12-25");
+    expect(unpaidOf(paid)).toEqual([]);
+    expect(["2026-11", "2026-12"].map((month) => monthTotals({ entries: paid }, month).income)).toEqual([0, 100]);
+    expect(withUnpaid(paid, "a")).toEqual([work]);
+    expect(describeMoney({ ...card, entries: [work] } as MoneyElement, "2026-12")).toContain("not paid yet, not part of the sums below: ₹1");
+    expect(parseElement({ ...card, entries: [work, paid[0]] }, () => undefined)).toMatchObject({ entries: [work, paid[0]] });
+  });
+
+  it("saves, renames and forgets clients", () => {
+    const ledger = { entries: [entry({ client: "Asha" }), entry({ id: "b", client: "Nawab" })], clients: ["Nawab", "Studio"] };
+    expect(clientsOf(ledger)).toEqual(["Nawab", "Studio", "Asha"]);
+    expect(withClient(ledger, "")).toEqual({ clients: ["Nawab", "Studio", "Asha"] });
+    // Two names become one.
+    const merged = renameClient(ledger, "Asha", "Nawab");
+    expect(merged.clients).toEqual(["Nawab", "Studio"]);
+    expect(merged.entries.map((e) => e.client)).toEqual(["Nawab", "Nawab"]);
+    const less = withoutClient(ledger, "Asha");
+    expect(less.clients).toEqual(["Nawab", "Studio"]);
+    expect(less.entries[0]).toEqual(entry({}));
   });
 
   it("keeps the past when a repeating entry changes or ends", () => {
@@ -69,7 +96,6 @@ describe("months", () => {
 });
 
 describe("a saved money card", () => {
-  const card = { id: "m", canvasId: "c", type: "money", x: 0, y: 0, width: 280, height: 190, z: 1, title: "Home", currency: "INR", entries: [entry({ monthly: true, until: "2027-02", client: "Asha" })] };
   const read = (raw: object) => parseElement(raw, () => undefined);
 
   it("is read back, and refused when it is broken", () => {

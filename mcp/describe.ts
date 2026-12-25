@@ -1,5 +1,5 @@
 import { today } from "../lib/dates";
-import { byCategory, entriesIn, formatMoney, monthOf, shiftMonth, totalsOf } from "../lib/money";
+import { byCategory, clientsOf, entriesIn, formatMoney, monthOf, shiftMonth, totalsOf, unpaidOf } from "../lib/money";
 import { type CanvasElement, isFile, textOf, type MoneyElement, type TodoItem } from "../lib/types";
 import { frameOf, nameOf, shortId, type Workspace } from "./workspace";
 
@@ -47,7 +47,9 @@ const MONTHS_SHOWN = 12;
 
 /** The sums of the last months, and every entry of them. Repeating entries count in each month. */
 export function describeMoney(el: MoneyElement, now: string) {
-  if (!el.entries.length) return "(no entries yet)";
+  const clients = clientsOf(el);
+  const known = clients.length ? `clients: ${clients.join(", ")}` : "";
+  if (!el.entries.length) return ["(no entries yet)", known].filter(Boolean).join("\n");
   const money = (amount: number) => formatMoney(amount, el.currency);
   const blocks = Array.from({ length: MONTHS_SHOWN }, (_, i) => shiftMonth(now, -i)).flatMap((month) => {
     const entries = entriesIn(el.entries, month);
@@ -59,7 +61,14 @@ export function describeMoney(el: MoneyElement, now: string) {
       ...entries.map((entry) => `    ${entry.day} ${entry.kind === "in" ? "+" : "-"}${money(entry.amount)} ${entry.category}${entry.client ? `, client: ${entry.client}` : ""}${entry.note ? `: ${entry.note}` : ""}${entry.monthly ? " (every month)" : ""}`),
     ];
   });
-  return [`amounts in ${el.currency}, last ${MONTHS_SHOWN} months`, ...blocks].join("\n");
+  const unpaid = unpaidOf(el.entries);
+  const waiting = unpaid.length
+    ? [
+        `not paid yet, not part of the sums below: ${money(totalsOf(unpaid).income)}`,
+        ...unpaid.map((entry) => `    ${entry.day} ${money(entry.amount)}${entry.client ? `, client: ${entry.client}` : ""}${entry.note ? `: ${entry.note}` : ""}`),
+      ]
+    : [];
+  return [`amounts in ${el.currency}, last ${MONTHS_SHOWN} months`, ...(known ? [known] : []), ...waiting, ...blocks].join("\n");
 }
 
 export function describe(ws: Workspace, el: CanvasElement): string {

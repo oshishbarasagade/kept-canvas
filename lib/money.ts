@@ -53,6 +53,7 @@ export const monthName = (month: string, style: "long" | "short" = "long") =>
 export function entriesIn(entries: MoneyEntry[], month: string): MoneyEntry[] {
   return entries
     .flatMap((entry) => {
+      if (entry.unpaid) return [];
       const first = monthOf(entry.day);
       if (!entry.monthly) return first === month ? [entry] : [];
       if (month < first || (entry.until && month > entry.until)) return [];
@@ -77,31 +78,76 @@ export function byCategory(entries: MoneyEntry[]): [category: string, amount: nu
   return [...sums].sort((a, b) => b[1] - a[1]);
 }
 
-/** All names used so far, the latest first. */
-export const clientsOf = (entries: MoneyEntry[]) => [...new Set(entries.flatMap((entry) => entry.client ?? []).reverse())];
+type Ledger = Pick<MoneyElement, "entries" | "clients">;
+
+/** The saved clients, then others that were only typed. */
+export const clientsOf = ({ entries, clients = [] }: Ledger) => [...new Set([...clients, ...entries.flatMap((entry) => entry.client ?? [])])];
 
 /** The client as it was written before, so that "asha" and "Asha" are one. */
-export function sameClient(entries: MoneyEntry[], name: string) {
+export function sameClient(ledger: Ledger, name: string) {
   const clean = name.trim().replace(/\s+/g, " ");
-  return clientsOf(entries).find((other) => other.toLowerCase() === clean.toLowerCase()) ?? clean;
+  return clientsOf(ledger).find((other) => other.toLowerCase() === clean.toLowerCase()) ?? clean;
 }
 
-/** What each client paid in a month, and in all months up to it. The largest first. */
-export function byClient(entries: MoneyEntry[], month: string): { client: string; paid: number; total: number }[] {
-  const sums = new Map<string, { client: string; paid: number; total: number }>();
-  const [year, index] = month.split("-").map(Number) as [number, number];
-  for (const { kind, client, amount, day, monthly, until } of entries) {
-    const first = monthOf(day);
-    if (kind !== "in" || !client || first > month) continue;
-    const last = !monthly ? first : until && until < month ? until : month;
-    const [lastYear, lastIndex] = last.split("-").map(Number) as [number, number];
-    const [firstYear, firstIndex] = first.split("-").map(Number) as [number, number];
-    const sum = sums.get(client) ?? { client, paid: 0, total: 0 };
-    sum.total += amount * ((lastYear - firstYear) * 12 + lastIndex - firstIndex + 1);
-    if (lastYear === year && lastIndex === index) sum.paid += amount;
-    sums.set(client, sum);
-  }
-  return [...sums.values()].sort((a, b) => b.paid - a.paid || b.total - a.total);
+export const withClient = (ledger: Ledger, name: string) => ({ clients: [...new Set([...clientsOf(ledger), name])].filter(Boolean) });
+
+export const renameClient = (ledger: Ledger, from: string, to: string) => ({
+  clients: [...new Set(clientsOf(ledger).map((name) => (name === from ? to : name)))],
+  entries: ledger.entries.map((entry) => (entry.client === from ? { ...entry, client: to } : entry)),
+});
+
+/** Forgets a client. What they paid stays. */
+export const withoutClient = (ledger: Ledger, name: string) => ({
+  clients: clientsOf(ledger).filter((other) => other !== name),
+  entries: ledger.entries.map((entry) => {
+    if (entry.client !== name) return entry;
+    const { client: _, ...rest } = entry;
+    return rest;
+  }),
+});
+
+const monthsBetween = (from: string, to: string) => {
+  const [a, b] = [from, to].map((month) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5))) as [number, number];
+  return b - a;
+};
+
+/** What clients still have to pay, the oldest first. */
+export const unpaidOf = (entries: MoneyEntry[]) => entries.filter((entry) => entry.unpaid).sort((a, b) => a.day.localeCompare(b.day));
+
+/** Money counts on the day it arrives. The day before that is kept, in case it was a mistake. */
+export const withPaid = (entries: MoneyEntry[], ids: string[], today: string): MoneyEntry[] =>
+  entries.map((entry) => {
+    if (!entry.unpaid || !ids.includes(entry.id)) return entry;
+    const { unpaid: _, ...rest } = entry;
+    return { ...rest, day: today, billed: entry.day };
+  });
+
+export const withUnpaid = (entries: MoneyEntry[], id: string): MoneyEntry[] =>
+  entries.map((entry) => {
+    if (entry.id !== id || entry.monthly || entry.kind !== "in") return entry;
+    const { billed, ...rest } = entry;
+    return { ...rest, day: billed ?? entry.day, unpaid: true };
+  });
+
+/** What every client paid in a month, and in all months up to it, and still has to pay. */
+export function byClient(ledger: Ledger, month: string): { client: string; paid: number; total: number; due: number }[] {
+  return clientsOf(ledger)
+    .map((client) => {
+      let paid = 0;
+      let total = 0;
+      let due = 0;
+      for (const entry of ledger.entries) {
+        const first = monthOf(entry.day);
+        if (entry.kind !== "in" || entry.client !== client) continue;
+        if (entry.unpaid) due += entry.amount;
+        if (entry.unpaid || first > month) continue;
+        const last = !entry.monthly ? first : entry.until && entry.until < month ? entry.until : month;
+        total += entry.amount * (monthsBetween(first, last) + 1);
+        if (last === month) paid += entry.amount;
+      }
+      return { client, paid, total, due };
+    })
+    .sort((a, b) => b.due - a.due || b.paid - a.paid || b.total - a.total);
 }
 
 /** Takes an entry out. One that repeats ends before `month`, so that the months before keep their sums. */

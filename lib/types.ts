@@ -36,9 +36,13 @@ export type NoteElement = ElementBase & {
   /** Can contain **bold**, "# " for headings, "- " for lists and [[links]]. */
   text: string;
   links?: NoteLink[];
+  /** How much larger its text is than the usual one. Left out for 1. */
+  size?: number;
   /** Left out for the standard paper colour. */
   color?: Color;
 };
+
+export const NOTE_SCALE = { min: 0.5, max: 20 };
 
 export type TextElement = ElementBase & {
   type: "text";

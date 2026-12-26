@@ -1,14 +1,15 @@
-import { Check, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Flag, Minus, Pencil, Plus, Timer, Trash2, TrendingUp, Wallet } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { changePlan } from "@/lib/cards";
-import { describeDay } from "@/lib/dates";
-import { clientsOf, formatMoney, parseAmount } from "@/lib/money";
-import { activeHabits, formatNumber, HUES, hueOf, MAX_GOALS, standingOf, stepOf } from "@/lib/plan";
+import { daysBetween, describeDay } from "@/lib/dates";
+import { clientsOf, formatMoney, monthOf, monthTotals, parseAmount } from "@/lib/money";
+import { activeHabits, formatNumber, formatSpan, HUES, hueOf, MAX_GOALS, standingOf, stepOf } from "@/lib/plan";
 import { allMoney } from "@/lib/plan-clock";
 import type { MoneyElement, PlanElement, PlanGoal } from "@/lib/types";
-import { CHIP, FIELD, intoView, Labelled, QUIET, Segments, SMALL, SOLID } from "./PlanParts";
+import { DateField, SelectField } from "./Fields";
+import { CHIP, FIELD, HabitIcon, intoView, Labelled, QUIET, SMALL, SOLID, tint, TITLE } from "./PlanParts";
 
-const KINDS = [["number", "A number"], ["hours", "Hours of a habit"], ["money", "Monthly income"], ["once", "Done once"]] as const;
+const KINDS = [["number", "A number", TrendingUp], ["hours", "Hours of a habit", Timer], ["money", "Monthly income", Wallet], ["once", "Done once", Flag]] as const;
 const numberOf = (text: string) => {
   const value = Number(text.replace(/[\s,_]/g, "").replace(/k$/i, "e3"));
   return text.trim() && Number.isFinite(value) ? value : null;
@@ -37,7 +38,7 @@ export function PlanGoals({ el, shown, today }: { el: PlanElement; shown: PlanEl
   const setValue = (goal: PlanGoal, value: number) => changePlan(el.id, (plan) => ({ ...plan, goals: plan.goals.map((old) => (old.id === goal.id ? { ...old, value } : old)) }));
   const form = draft && (
     <GoalForm
-      draft={draft} el={el} cards={cards ?? []} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)}
+      draft={draft} el={el} today={today} cards={cards ?? []} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)}
       onDelete={draft.id ? () => {
         changePlan(el.id, (plan) => ({ ...plan, goals: plan.goals.filter((goal) => goal.id !== draft.id) }));
         setDraft(null);
@@ -167,10 +168,10 @@ function Count({ name, value, onValue }: { name: string; value: number; onValue:
 }
 
 type FormProps = {
-  draft: Draft; el: PlanElement; cards: MoneyElement[]; onChange: (draft: Draft) => void; onSave: (goal: PlanGoal) => void; onCancel: () => void; onDelete?: () => void;
+  draft: Draft; el: PlanElement; today: string; cards: MoneyElement[]; onChange: (draft: Draft) => void; onSave: (goal: PlanGoal) => void; onCancel: () => void; onDelete?: () => void;
 };
 
-function GoalForm({ draft, el, cards, onChange, onSave, onCancel, onDelete }: FormProps) {
+function GoalForm({ draft, el, today, cards, onChange, onSave, onCancel, onDelete }: FormProps) {
   const set = (change: Partial<Draft>) => onChange({ ...draft, ...change });
   const { kind } = draft;
   const habits = activeHabits(el);
@@ -191,45 +192,80 @@ function GoalForm({ draft, el, cards, onChange, onSave, onCancel, onDelete }: Fo
       ...(kind === "money" && { card: draft.card, ...(draft.clients.length && { clients: draft.clients }) }),
     });
   };
-  const select = `${FIELD} cursor-pointer [&>option]:bg-raised [&>option]:text-ink`;
+  const color = kind === "hours" ? HUES[habits.find((habit) => habit.id === draft.habit)?.hue ?? 1]! : kind === "money" ? "var(--color-money-in)" : kind === "once" ? HUES[5] : HUES[1];
+  const [, , Icon] = KINDS.find(([one]) => one === kind)!;
+  const year = Number(today.slice(0, 4));
+  const words = pace(draft, target, start);
   return (
-    <form ref={intoView} onSubmit={submit} aria-label={draft.id ? "Change the goal" : "New goal"} className="animate-fade rounded-[14px] bg-well p-4 ring-1 ring-tint/[0.08] ring-inset">
-      <Segments label="Kind of goal" value={kind} options={KINDS} onChange={(kind) => set({ kind })} className="max-[560px]:grid max-[560px]:grid-cols-2" />
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Labelled name="Name" className="min-w-[200px] flex-[2]">
+    <form
+      ref={intoView} onSubmit={submit} aria-label={draft.id ? "Change the goal" : "New goal"}
+      className="animate-fade rounded-[18px] bg-well p-5 ring-1 ring-tint/[0.07] ring-inset max-[560px]:p-4"
+      style={{ backgroundImage: `radial-gradient(420px 180px at 0 0, ${tint(color, 13)}, transparent)` }}
+    >
+      <div className="flex items-center gap-4">
+        <span className="grid size-14 shrink-0 place-items-center rounded-[17px] transition-colors" style={{ color, background: tint(color, 16) }}><Icon size={26} strokeWidth={1.8} /></span>
+        <div className="min-w-0 flex-1">
           <input
-            autoFocus aria-label="Name of the goal" value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className={FIELD}
+            autoFocus aria-label="Name of the goal" value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className={TITLE}
             placeholder={{ number: "Books read", hours: "200 hours of practice", money: "Income from clients", once: "Move to a new flat" }[kind]}
           />
-        </Labelled>
+          <p aria-live="polite" className="mt-0.5 truncate text-muted">{words}</p>
+        </div>
+      </div>
+      <div role="radiogroup" aria-label="Kind of goal" className="mt-5 grid grid-cols-4 gap-2 max-[620px]:grid-cols-2">
+        {KINDS.map(([one, name, Icon]) => {
+          const on = one === kind;
+          return (
+            <button
+              key={one} type="button" role="radio" aria-checked={on} aria-label={name} onClick={() => set({ kind: one })}
+              className="flex h-12 items-center gap-2.5 rounded-[13px] bg-tint/[0.045] px-3.5 max-[620px]:gap-1.5 max-[620px]:px-2.5 text-left text-muted ring-1 ring-tint/[0.06] transition-colors ring-inset hover:text-ink aria-checked:font-medium aria-checked:text-ink"
+              style={on ? { background: tint(color, 13), boxShadow: `inset 0 0 0 1.5px ${tint(color, 65)}` } : undefined}
+            >
+              <Icon size={16} strokeWidth={1.9} className="shrink-0" style={on ? { color } : undefined} /> <span className="truncate">{name}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3.5 max-[620px]:grid-cols-1">
         {kind === "number" && (
-          <Labelled name="Start" className="w-[92px]"><input aria-label="Start" inputMode="decimal" value={draft.value} onChange={(event) => set({ value: event.target.value })} className={FIELD} /></Labelled>
-        )}
-        {kind !== "once" && (
-          <Labelled name={kind === "hours" ? "Hours" : kind === "money" ? `Every month${card ? `, ${card.currency}` : ""}` : "Goal"} className="w-[128px]">
-            <input aria-label="Target" inputMode="decimal" placeholder={kind === "money" ? "0" : "24"} value={draft.target} onChange={(event) => set({ target: event.target.value })} className={FIELD} />
-          </Labelled>
+          <Labelled name="Where you are now"><input aria-label="Start" inputMode="decimal" value={draft.value} onChange={(event) => set({ value: event.target.value })} onFocus={(event) => event.target.select()} className={BOX} /></Labelled>
         )}
         {kind === "hours" && (
-          <Labelled name="Habit" className="min-w-[150px] flex-1">
-            <select aria-label="Habit" value={draft.habit} onChange={(event) => set({ habit: event.target.value })} className={select}>
-              {!habits.length && <option value="">Add a habit first</option>}
-              {habits.map((habit) => <option key={habit.id} value={habit.id}>{habit.name}</option>)}
-            </select>
+          <Labelled name="Habit">
+            <SelectField
+              label="Habit" value={draft.habit} none={habits.length ? "Choose a habit" : "Add a habit first"} onChange={(habit) => set({ habit })}
+              options={habits.map((habit) => ({ value: habit.id, name: habit.name, about: `${formatSpan(habit.full)} a day`, icon: <HabitIcon habit={habit} size={26} /> }))}
+            />
           </Labelled>
         )}
         {kind === "money" && (
-          <Labelled name="Money card" className="min-w-[150px] flex-1">
-            <select aria-label="Money card" value={draft.card} onChange={(event) => set({ card: event.target.value, clients: [] })} className={select}>
-              {!card && <option value="">{cards.length ? "Choose a card" : "Add a Money card first"}</option>}
-              {cards.map((one) => <option key={one.id} value={one.id}>{one.title || "Money"}</option>)}
-            </select>
+          <Labelled name="Money card">
+            <SelectField
+              label="Money card" value={draft.card} none={cards.length ? "Choose a card" : "Add a Money card first"} onChange={(id) => set({ card: id, clients: [] })}
+              options={cards.map((one) => ({
+                value: one.id, name: one.title || "Money", about: `${formatMoney(monthTotals(one, monthOf(today)).income, one.currency)} income this month`,
+                icon: <span className="grid size-[26px] shrink-0 place-items-center rounded-[8px]" style={{ color: "var(--color-money-in)", background: tint("var(--color-money-in)", 16) }}><Wallet size={14} strokeWidth={1.9} /></span>,
+              }))}
+            />
           </Labelled>
+        )}
+        {kind !== "once" && (
+          <Labelled name={kind === "hours" ? "Hours in total" : kind === "money" ? `Every month${card ? `, in ${card.currency}` : ""}` : "Your goal"}>
+            <input aria-label="Target" inputMode="decimal" placeholder={{ number: "24", hours: "200", money: "0" }[kind]} value={draft.target} onChange={(event) => set({ target: event.target.value })} className={BOX} />
+          </Labelled>
+        )}
+        {kind !== "money" && (
+          <>
+            <Labelled name="From"><DateField label="From" day={draft.since} today={today} quick={[["Today", today], [`1 Jan ${year + 1}`, `${year + 1}-01-01`]]} onChange={(since) => set({ since })} /></Labelled>
+            <Labelled name="Until">
+              <DateField label="Until" day={draft.until} today={today} none="No end" quick={[[`End of ${year}`, `${year}-12-31`], [`End of ${year + 1}`, `${year + 1}-12-31`]]} onChange={(until) => set({ until })} />
+            </Labelled>
+          </>
         )}
       </div>
       {kind === "money" && card && clientsOf(card).length > 0 && (
         <div className="mt-4">
-          <p className={`mb-1.5 text-muted ${SMALL}`}>Whose payments count? {draft.clients.length ? "" : "All income does, until you choose."}</p>
+          <p className={`mb-2 text-muted ${SMALL}`}>Whose payments count? {draft.clients.length ? "" : "All income does, until you choose."}</p>
           <div className="flex flex-wrap gap-1.5">
             {clientsOf(card).map((name) => {
               const on = draft.clients.includes(name);
@@ -238,20 +274,29 @@ function GoalForm({ draft, el, cards, onChange, onSave, onCancel, onDelete }: Fo
           </div>
         </div>
       )}
-      {kind !== "money" && (
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Labelled name="From"><input type="date" aria-label="From" required value={draft.since} onChange={(event) => set({ since: event.target.value })} className={FIELD} /></Labelled>
-          <Labelled name="Until (optional)"><input type="date" aria-label="Until" value={draft.until} onChange={(event) => set({ until: event.target.value })} className={FIELD} /></Labelled>
-        </div>
-      )}
-      <div className="mt-4 flex items-center gap-1">
+      <div className="mt-5 flex items-center gap-1">
         {onDelete && (
           <button type="button" onClick={onDelete} className={`-ml-2 flex items-center gap-1.5 ${QUIET} hover:!text-bad`}><Trash2 size={14} strokeWidth={1.8} /> Remove</button>
         )}
         <span className="flex-1" />
         <button type="button" onClick={onCancel} className={QUIET}>Cancel</button>
-        <button type="submit" disabled={!ready} className={SOLID}>{draft.id ? "Save" : "Add"}</button>
+        <button type="submit" disabled={!ready} className={SOLID}>{draft.id ? "Save" : "Add goal"}</button>
       </div>
     </form>
   );
+}
+
+const BOX = "h-11 w-full min-w-0 rounded-[12px] bg-tint/[0.05] px-3.5 font-medium tabular-nums ring-1 ring-tint/[0.07] transition-shadow outline-none ring-inset select-text placeholder:font-normal placeholder:text-faint focus:ring-tint/40";
+
+/** What a goal means for every day, week or month. */
+function pace({ kind, since, until }: Draft, target: number | null, start: number | null) {
+  if (kind === "money") return "Starts again every month";
+  if (kind === "once") return "Tick it off when it is done";
+  if (until && until < since) return "The end is before the start";
+  const way = target === null ? 0 : Math.abs(target - (kind === "number" ? (start ?? 0) : 0));
+  if (!way || !until) return kind === "hours" ? "Counts the hours of a habit" : "Count it up yourself";
+  const days = daysBetween(since, until) + 1;
+  if (kind === "hours") return `About ${formatSpan(Math.max(1, Math.round((way * 60) / days)))} every day`;
+  const [length, word] = way / days >= 1 ? [1, "day"] : (way / days) * 7 >= 1 ? [7, "week"] : [365 / 12, "month"];
+  return `About ${formatNumber((way / days) * length)} every ${word}`;
 }

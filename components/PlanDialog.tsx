@@ -9,7 +9,8 @@ import { useStore } from "@/lib/store";
 import { PLAN_ALERTS, type PlanAlert, type PlanElement } from "@/lib/types";
 import { Dialog } from "./Dialog";
 import { PlanGoals } from "./PlanGoals";
-import { CHIP, FIELD, Segments, SMALL } from "./PlanParts";
+import { TimeField } from "./Fields";
+import { CHIP, Segments, SMALL } from "./PlanParts";
 import { PlanStats } from "./PlanStats";
 import { PlanToday } from "./PlanToday";
 import { useRunning } from "./useRunning";
@@ -110,10 +111,9 @@ function Alerts({ el, today }: { el: PlanElement; today: string }) {
                 <p className={`text-muted ${SMALL}`}>{about}</p>
               </div>
               {alert === "evening" && on && (
-                <input
-                  type="time" aria-label="Time of the evening summary" value={el.evening ?? EVENING}
-                  onChange={(event) => event.target.value && changePlan(el.id, (plan) => ({ ...plan, evening: event.target.value }))} className={`w-[118px] ${FIELD}`}
-                />
+                <div className="w-[124px]">
+                  <TimeField label="Time of the evening summary" time={el.evening ?? EVENING} onChange={(evening) => changePlan(el.id, (plan) => ({ ...plan, evening }))} />
+                </div>
               )}
               <button
                 type="button" role="switch" aria-checked={on} aria-label={name}

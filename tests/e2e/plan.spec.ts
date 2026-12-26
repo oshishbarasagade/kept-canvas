@@ -11,11 +11,16 @@ test("plans habits, works with the clock and shows how it went", async ({ page }
   const dialog = page.getByRole("dialog", { name: "Habits" });
 
   await dialog.getByRole("button", { name: "Study" }).click();
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add habit" }).click();
   await dialog.getByRole("button", { name: "Add a habit" }).click();
   await dialog.getByLabel("Name of the habit").fill("Gym");
-  await dialog.getByLabel("Remind me at").fill("18:00");
-  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Remind me at" }).click();
+  await dialog.getByRole("group", { name: "Minute" }).getByRole("button", { name: "00" }).click();
+  // Escape closes the panel only.
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("group", { name: "Minute" })).toBeHidden();
+  await expect(dialog.getByRole("button", { name: "Remind me at" })).toContainText("6:00");
+  await dialog.getByRole("button", { name: "Add habit" }).click();
   await expect(dialog.getByTestId("plan-total")).toHaveText("0 of 3 h");
 
   // By hand, and with fewer hours on a busy day.
@@ -85,7 +90,10 @@ test("follows goals, also the income of a Money card", async ({ page }) => {
   await dialog.getByRole("button", { name: "Add a goal" }).click();
   await dialog.getByLabel("Name of the goal").fill("Apps");
   await dialog.getByLabel("Target").fill("13");
-  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Until" }).click();
+  await dialog.getByRole("button", { name: "No end" }).click();
+  await expect(dialog.getByRole("button", { name: "Until" })).toHaveText("No end");
+  await dialog.getByLabel("Target").press("Enter");
   const apps = dialog.getByRole("listitem", { name: "Apps" });
   await apps.getByRole("button", { name: "More Apps" }).click();
   await expect(apps).toContainText("1 of 13");
@@ -94,7 +102,9 @@ test("follows goals, also the income of a Money card", async ({ page }) => {
   await dialog.getByRole("radio", { name: "Monthly income" }).click();
   await dialog.getByLabel("Name of the goal").fill("Income");
   await dialog.getByLabel("Target").fill("1000");
-  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Money card" }).click();
+  await dialog.getByRole("option", { name: "Money" }).click();
+  await dialog.getByLabel("Target").press("Enter");
   await expect(dialog.getByRole("listitem", { name: "Income" })).toContainText("400");
   await expect(dialog.getByRole("listitem", { name: "Income" })).toContainText("40%");
   await page.keyboard.press("Escape");

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { endStyle, styleSelection } from "@/lib/actions";
+import { fit } from "@/lib/measure";
+import { withTextSize } from "@/lib/resize";
 import { FILL } from "@/lib/style";
 import {
   type ArrowElement,
@@ -7,6 +9,7 @@ import {
   type DrawElement,
   type FrameElement,
   isColored,
+  NOTE_SCALE,
   type ShapeElement,
 } from "@/lib/types";
 import { Colors, Live } from "./Swatch";
@@ -26,6 +29,7 @@ const percent = (value: number) => Math.round(value * 100);
 /** Colour, line and transparency of the selected items. */
 export function StylePanel({ els }: { els: CanvasElement[] }) {
   const colored = els.find(isColored);
+  const note = els.find((el) => el.type === "note");
   const lined = els.find(hasLine);
   const filled = els.find(hasFill);
   const faded = els.find(canFade);
@@ -47,6 +51,16 @@ export function StylePanel({ els }: { els: CanvasElement[] }) {
           role="button"
           onPick={(color) => styleSelection((el) => (isColored(el) ? { ...el, color } : el))}
           onDone={endStyle}
+        />
+      )}
+      {note && (
+        <Slider
+          label="Text"
+          min={percent(NOTE_SCALE.min)}
+          max={Math.max(500, percent(note.size ?? 1))}
+          unit="%"
+          value={percent(note.size ?? 1)}
+          onChange={(value) => styleSelection((el) => (el.type === "note" ? fit(withTextSize(el, value / 100)) : el))}
         />
       )}
       {lined && (

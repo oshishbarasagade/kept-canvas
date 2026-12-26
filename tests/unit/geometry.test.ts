@@ -64,6 +64,15 @@ describe("resizing", () => {
     expect(el).toMatchObject({ x: 0, y: 0, width: 300, height: 120 });
   });
 
+  it("lets the text of a note grow from its corners, but not from its sides", () => {
+    const start = note("n", { x: 0, y: 0 });
+    const [large] = resizeElements([start], "se", 240, 160, same);
+    expect(large).toMatchObject({ width: 480, height: 320, size: 2 });
+    expect(resizeElements([large!], "se", -240, -160, same)[0]).toEqual(start);
+    expect(resizeElements([large!], "e", 100, 0, same)[0]).toMatchObject({ width: 580, size: 2 });
+    expect(resizeElements([start, { ...start, id: "m", x: 240 }], "se", 480, 160, same)[1]).toMatchObject({ x: 480, size: 2 });
+  });
+
   it("holds the bottom edge when text stops a note from getting smaller", () => {
     const grow = <T extends { height: number }>(el: T) => ({ ...el, height: Math.max(el.height, 150) });
     const [el] = resizeElements([note("n", { x: 0, y: 0, height: 160 })], "ne", 0, 100, grow);

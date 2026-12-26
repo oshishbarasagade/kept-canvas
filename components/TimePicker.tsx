@@ -9,7 +9,7 @@ const STEP = "grid size-9 place-items-center rounded-full ring-1 ring-tint/[0.1]
 /** Whether the user's country counts to 12 twice a day. */
 const twelve = () => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 === true;
 
-type Props = { time: string; onChange: (time: string) => void; onBack: () => void };
+type Props = { time: string; onChange: (time: string) => void; /** Leads back to the calendar, if there is one. */ onBack?: () => void };
 
 /** A time that is put together with clicks alone. */
 export function TimePicker({ time, onChange, onBack }: Props) {
@@ -24,14 +24,14 @@ export function TimePicker({ time, onChange, onBack }: Props) {
     : Array.from({ length: 24 }, (_, i) => ({ value: i, name: String(i).padStart(2, "0") }));
 
   return (
-    <div className="mt-4 animate-fade">
-      <button
+    <div className={onBack ? "mt-4 animate-fade" : ""}>
+      {onBack && <button
         type="button"
         onClick={onBack}
         className="-ml-2 flex h-8 items-center gap-1 rounded-[8px] pr-2.5 pl-1.5 text-muted transition-colors hover:bg-hover hover:text-ink"
       >
         <ChevronLeft size={16} strokeWidth={1.8} /> Calendar
-      </button>
+      </button>}
       <div className="mt-2 flex items-center justify-between">
         <button type="button" aria-label="One minute earlier" onClick={() => set(hour, minute - 1)} className={STEP}>
           <Minus size={15} strokeWidth={2} />

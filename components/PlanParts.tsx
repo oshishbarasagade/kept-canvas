@@ -55,9 +55,20 @@ export function Segments<T extends string>({ label, value, options, onChange, cl
   );
 }
 
+/** A part of a form: a small name with its value below. */
+export const TILE = "flex min-w-0 flex-col rounded-[14px] bg-tint/[0.045] p-3.5 ring-1 ring-tint/[0.06] ring-inset";
+/** The name of what is being made, as large as it will be read. */
+export const TITLE = "w-full min-w-0 bg-transparent text-[calc(20px*var(--text))] font-semibold tracking-[-0.02em] outline-none select-text placeholder:text-faint";
+
+export const TileName = ({ icon: Icon, color, children }: { icon: LucideIcon; color?: string; children: ReactNode }) => (
+  <span className={`flex items-center gap-1.5 text-muted ${SMALL}`}>
+    <Icon size={13} strokeWidth={2} style={{ color }} /> {children}
+  </span>
+);
+
 export const Labelled = ({ name, children, className = "" }: { name: string; children: ReactNode; className?: string }) => (
-  <label className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
-    <span className={`text-muted ${SMALL}`}>{name}</span>
+  <div className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
+    <span className={`text-muted ${SMALL}`} aria-hidden>{name}</span>
     {children}
-  </label>
+  </div>
 );

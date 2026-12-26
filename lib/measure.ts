@@ -35,11 +35,16 @@ export function measure(text: string, fontSize: number, width?: number, lineHeig
 }
 
 /** Notes never get smaller than their text, so nothing is cut off. */
+/** Font size and margin of a note. Both grow with its text. */
+export const notePadding = (el: NoteElement) => NOTE.padding * (el.size ?? 1);
+export const noteFont = (el: NoteElement) => currentLook().noteSize * (el.size ?? 1);
+
 export function fitNote(el: NoteElement): NoteElement {
-  const width = Math.max(el.width - NOTE.padding * 2, 1);
+  const padding = notePadding(el);
+  const width = Math.max(el.width - padding * 2, 1);
   // Formatted notes also have room for their text with all marks, which is what the user edits.
-  const needed = Math.max(measure(el.text, currentLook().noteSize, width).height, layoutNote(el)?.height ?? 0);
-  return { ...el, height: Math.max(el.height, Math.ceil(needed + NOTE.padding * 2)) };
+  const needed = Math.max(measure(el.text, noteFont(el), width).height, layoutNote(el)?.height ?? 0);
+  return { ...el, height: Math.max(el.height, Math.ceil(needed + padding * 2)) };
 }
 
 /** A piece of formatted text, from the top left of the text. */
@@ -62,27 +67,27 @@ const BULLET = 16;
 /** Where the parts of a formatted note go, or null if it is plain. */
 export function layoutNote(el: NoteElement): NoteLayout | null {
   const look = currentLook();
-  const width = Math.max(el.width - NOTE.padding * 2, 1);
-  const key = `${look.font}|${look.noteSize}|${width}|${el.text}`;
+  const width = Math.max(el.width - notePadding(el) * 2, 1);
+  const key = `${look.font}|${noteFont(el)}|${width}|${el.text}`;
   let layout = layouts.get(key);
   if (layout === undefined) {
-    layout = isRich(el.text) ? buildLayout(el.text, width, look.noteSize) : null;
+    layout = isRich(el.text) ? buildLayout(el.text, width, noteFont(el), el.size ?? 1) : null;
     if (layouts.size > 500) layouts.clear();
     layouts.set(key, layout);
   }
   return layout;
 }
 
-function buildLayout(text: string, width: number, noteSize: number): NoteLayout {
+function buildLayout(text: string, width: number, noteSize: number, scale: number): NoteLayout {
   const layout: NoteLayout = { pieces: [], bullets: [], height: 0 };
   for (const { kind, runs } of parseRich(text)) {
     const heading = kind === "heading";
-    const size = heading ? Math.round(noteSize * 1.35) : noteSize;
+    const size = heading ? (scale === 1 ? Math.round(noteSize * 1.35) : noteSize * 1.35) : noteSize;
     const line = size * LINE_HEIGHT;
-    const x = kind === "bullet" ? BULLET : 0;
+    const x = kind === "bullet" ? BULLET * scale : 0;
     const room = Math.max(width - x, 1);
     const y = layout.height;
-    if (x) layout.bullets.push({ x: 4, y: y + line / 2 });
+    if (x) layout.bullets.push({ x: 4 * scale, y: y + line / 2 });
     const only = runs.length === 1 && !runs[0]!.link ? runs[0]! : null;
     if (only) {
       const bold = heading || !!only.bold;

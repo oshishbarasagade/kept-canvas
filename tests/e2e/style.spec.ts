@@ -232,3 +232,23 @@ test("items of a deleted canvas come back on the open one", async ({ page }) => 
   const [canvas] = await readStore(page, "canvases");
   expect(await only(page)).toMatchObject({ text: "Elsewhere", canvasId: canvas.id });
 });
+
+test("the text of a note grows when it is stretched from a corner", async ({ page }) => {
+  await addNote(page, 400, 250, "# Goals\n- 50K followers\n- 13 apps");
+  const size = async () => (await readStore(page, "elements"))[0].size;
+  const box = await frame(page);
+  await drag(page, [box.x + box.width, box.y + box.height], [box.x + box.width * 2, box.y + box.height * 2]);
+  await saved(page);
+  expect(await size()).toBeCloseTo(2, 1);
+
+  // While writing, the text has the same size.
+  await page.keyboard.press("Enter");
+  const usual = await page.getByLabel("Note", { exact: true }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(usual).toBeGreaterThan(24);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Colour" }).click();
+  await page.getByLabel("Text", { exact: false }).last().fill("150");
+  await saved(page);
+  await expect.poll(size).toBe(1.5);
+});

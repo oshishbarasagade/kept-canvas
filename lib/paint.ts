@@ -12,13 +12,14 @@ import {
   LABEL,
   labelPlaces,
   layoutNote,
+  noteFont,
+  notePadding,
   LINE_HEIGHT,
   LINK,
   linkLayout,
   linkTitle,
   measure,
   MONEY,
-  NOTE,
   PLAN,
   TABLE,
   tableRows,
@@ -77,8 +78,8 @@ export function dueHit(el: TodoElement, p: Point): number {
 
 /** Name of the [[link]] at `p` in a note. */
 export function noteHit(el: NoteElement, p: Point): string | null {
-  const x = p.x - el.x - NOTE.padding;
-  const y = p.y - el.y - NOTE.padding;
+  const x = p.x - el.x - notePadding(el);
+  const y = p.y - el.y - notePadding(el);
   const at = layoutNote(el)?.pieces.find(
     (piece) => piece.link && x >= piece.x && x <= piece.x + piece.width && y >= piece.y && y <= piece.y + piece.height,
   );
@@ -203,12 +204,14 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
     case "note": {
       const paper = paperOf(el, look);
       const layout = layoutNote(el);
+      const padding = notePadding(el);
+      const dot = 2.3 * (el.size ?? 1);
       if (layout) {
-        const x = el.x + NOTE.padding;
-        const y = el.y + NOTE.padding;
+        const x = el.x + padding;
+        const y = el.y + padding;
         return [
           { kind: "Rect", ...box, cornerRadius: RADIUS, fill: paper.fill, stroke: paper.line, strokeWidth: 1 },
-          ...layout.bullets.map((at): Shape => ({ kind: "Ellipse", x: x + at.x, y: y + at.y, radiusX: 2.3, radiusY: 2.3, fill: paper.ink })),
+          ...layout.bullets.map((at): Shape => ({ kind: "Ellipse", x: x + at.x, y: y + at.y, radiusX: dot, radiusY: dot, fill: paper.ink })),
           ...layout.pieces.map((piece): Shape => ({
             kind: "Text",
             ...text,
@@ -229,13 +232,13 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
         {
           kind: "Text",
           ...text,
-          x: el.x + NOTE.padding,
-          y: el.y + NOTE.padding,
-          width: Math.max(el.width - NOTE.padding * 2, 1),
+          x: el.x + padding,
+          y: el.y + padding,
+          width: Math.max(el.width - padding * 2, 1),
           text: el.text || "Write a note…",
           opacity: el.text ? 1 : 0.4,
           fill: paper.ink,
-          fontSize: look.noteSize,
+          fontSize: noteFont(el),
         },
       ];
     }

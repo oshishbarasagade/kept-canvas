@@ -1,15 +1,16 @@
-import { Bell, ChevronLeft, ChevronRight, Flame, Minus, Pause, Pencil, Play, Plus, Square, Trash2 } from "lucide-react";
+import { Bell, BellOff, ChevronLeft, ChevronRight, Flame, type LucideIcon, Minus, Pause, Pencil, Play, Plus, Square, Sun, Trash2, Zap } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { changePlan } from "@/lib/cards";
 import { addDays, describeDay, describeTime } from "@/lib/dates";
 import {
-  DAY_MINUTES, describeStreak, formatClock, habitsOn, HUES, hueOf, iconFor, isBusy, isMet, MAX_HABITS, minutesOf, noteOf, ofHours, shareOf, streakOf, targetOf, totalsOn, withBusy, withHabit,
+  DAY_MINUTES, describeStreak, formatClock, formatHours, formatSpan, habitsOn, HUES, hueOf, iconFor, isBusy, isMet, MAX_HABITS, minutesOf, noteOf, ofHours, shareOf, streakOf, targetOf, totalsOn, withBusy, withHabit,
   withMinutes, withNote, withoutHabit,
 } from "@/lib/plan";
 import { finishRun, mayNotify, pauseRun, resumeRun, startRun } from "@/lib/plan-clock";
 import { elapsedOf, type Run } from "@/lib/plan-run";
 import type { PlanElement, PlanHabit } from "@/lib/types";
-import { CHIP, FIELD, HabitIcon, ICONS, intoView, Labelled, QUIET, Segments, SMALL, SOLID, tint } from "./PlanParts";
+import { Drop, TimeField } from "./Fields";
+import { CHIP, HabitIcon, ICONS, intoView, QUIET, Segments, SMALL, SOLID, TILE, TileName, tint, TITLE } from "./PlanParts";
 
 const STEP = 30;
 const RADIUS = 42;
@@ -254,50 +255,57 @@ type FormProps = { draft: Draft; onChange: (draft: Draft) => void; onSave: (draf
 
 function HabitForm({ draft, onChange, onSave, onCancel, onDelete }: FormProps) {
   const set = (change: Partial<Draft>) => onChange({ ...draft, ...change });
+  const color = hueOf(draft);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSave(draft);
   };
   return (
-    <form ref={intoView} onSubmit={submit} aria-label={draft.id ? "Change the habit" : "New habit"} className="animate-fade rounded-[14px] bg-well p-4 ring-1 ring-tint/[0.08] ring-inset">
-      <div className="flex items-center gap-3">
-        <HabitIcon habit={draft} />
-        <input
-          autoFocus
-          aria-label="Name of the habit"
-          placeholder="Name, such as Reading"
-          value={draft.name}
-          maxLength={80}
-          onChange={(event) => set({ name: event.target.value, ...(!draft.own && { icon: iconFor(event.target.value) }) })}
-          className={`min-w-0 flex-1 ${FIELD}`}
+    <form
+      ref={intoView} onSubmit={submit} aria-label={draft.id ? "Change the habit" : "New habit"}
+      className="animate-fade rounded-[18px] bg-well p-5 ring-1 ring-tint/[0.07] ring-inset max-[560px]:p-4"
+      style={{ backgroundImage: `radial-gradient(420px 180px at 0 0, ${tint(color, 13)}, transparent)` }}
+    >
+      <div className="flex items-center gap-4">
+        <Drop
+          label="Icon and colour" width={300} className="group/icon relative shrink-0 rounded-[17px] outline-offset-4"
+          face={
+            <>
+              <HabitIcon habit={draft} size={56} />
+              <span className="absolute -right-1 -bottom-1 grid size-[22px] place-items-center rounded-full bg-raised text-muted shadow-chip transition-colors group-hover/icon:text-ink"><Pencil size={11} strokeWidth={2} /></span>
+            </>
+          }
+        >
+          {() => <LookChoice draft={draft} onChange={set} />}
+        </Drop>
+        <div className="min-w-0 flex-1">
+          <input
+            autoFocus
+            aria-label="Name of the habit"
+            placeholder="Name your habit"
+            value={draft.name}
+            maxLength={80}
+            onChange={(event) => set({ name: event.target.value, ...(!draft.own && { icon: iconFor(event.target.value) }) })}
+            className={TITLE}
+          />
+          <p className="mt-0.5 text-muted">{weekWords(draft)}</p>
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-3 gap-2.5 max-[620px]:grid-cols-1">
+        <Length name="Full day" icon={Sun} color={color} minutes={draft.full} least={15} onChange={(full) => set({ full, busy: Math.min(draft.busy, full) })} />
+        <Length name="Busy day" icon={Zap} color={color} minutes={draft.busy} least={0} most={draft.full} onChange={(busy) => set({ busy })} />
+        <TimeField
+          label="Remind me at" time={draft.at} none="No reminder" onChange={(at) => set({ at })}
+          className={`${TILE} text-left transition-colors outline-none hover:bg-tint/[0.08] focus-visible:ring-tint/40 aria-expanded:ring-tint/25`}
+          face={
+            <>
+              <TileName icon={draft.at ? Bell : BellOff} color={draft.at ? color : undefined}>Reminder</TileName>
+              <span className={`mt-2 flex h-8 items-center ${draft.at ? VALUE : "font-medium text-muted"}`}>{draft.at ? describeTime(draft.at) : "Choose a time"}</span>
+            </>
+          }
         />
       </div>
-      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-4">
-        <Length name="Full day" minutes={draft.full} least={15} onChange={(full) => set({ full, busy: Math.min(draft.busy, full) })} />
-        <Length name="Busy day" minutes={draft.busy} least={0} most={draft.full} onChange={(busy) => set({ busy })} />
-        <Labelled name="Remind me at (optional)">
-          <input type="time" aria-label="Remind me at" value={draft.at} onChange={(event) => set({ at: event.target.value })} className={`w-[128px] ${FIELD}`} />
-        </Labelled>
-      </div>
-      <div role="radiogroup" aria-label="Colour of the habit" className="mt-4 flex flex-wrap gap-2">
-        {HUES.map((color, hue) => (
-          <button
-            key={color} type="button" role="radio" aria-checked={draft.hue === hue} aria-label={`Colour ${hue + 1}`} onClick={() => set({ hue })}
-            className="size-6 rounded-full outline-offset-2 transition-transform hover:scale-110 aria-checked:outline-2" style={{ background: color, outlineColor: color }}
-          />
-        ))}
-      </div>
-      <div role="radiogroup" aria-label="Icon" className="mt-3 -ml-1.5 flex flex-wrap gap-0.5">
-        {Object.entries(ICONS).map(([name, Icon]) => (
-          <button
-            key={name} type="button" role="radio" aria-checked={draft.icon === name} aria-label={name} onClick={() => set({ icon: name, own: true })}
-            className="grid size-8 place-items-center rounded-[9px] text-muted transition-colors hover:bg-hover hover:text-ink aria-checked:bg-chosen aria-checked:text-ink"
-          >
-            <Icon size={16} strokeWidth={1.7} />
-          </button>
-        ))}
-      </div>
-      <div className="mt-4 flex items-center gap-1">
+      <div className="mt-5 flex items-center gap-1">
         {onDelete && (
           <button type="button" onClick={onDelete} className={`-ml-2 flex items-center gap-1.5 ${QUIET} hover:!text-bad`}>
             <Trash2 size={14} strokeWidth={1.8} /> Remove
@@ -305,23 +313,61 @@ function HabitForm({ draft, onChange, onSave, onCancel, onDelete }: FormProps) {
         )}
         <span className="flex-1" />
         <button type="button" onClick={onCancel} className={QUIET}>Cancel</button>
-        <button type="submit" disabled={!draft.name.trim()} className={SOLID}>{draft.id ? "Save" : "Add"}</button>
+        <button type="submit" disabled={!draft.name.trim()} className={SOLID}>{draft.id ? "Save" : "Add habit"}</button>
       </div>
     </form>
   );
 }
 
-function Length({ name, minutes, least, most = DAY_MINUTES, onChange }: { name: string; minutes: number; least: number; most?: number; onChange: (minutes: number) => void }) {
+const VALUE = "text-[calc(18px*var(--text))] font-semibold tracking-[-0.02em] tabular-nums";
+
+const weekWords = ({ full, busy }: Draft) => `${formatHours(full * 7)} in a full week${busy ? `, ${formatSpan(busy)} is enough on a busy day` : ", none on a busy day"}`;
+
+function LookChoice({ draft, onChange }: { draft: Draft; onChange: (change: Partial<Draft>) => void }) {
+  const color = hueOf(draft);
+  return (
+    <div className="p-4">
+      <p className={`text-muted ${SMALL}`}>Colour</p>
+      <div role="radiogroup" aria-label="Colour of the habit" className="mt-2 flex justify-between">
+        {HUES.map((color, hue) => (
+          <button
+            key={color} type="button" role="radio" aria-checked={draft.hue === hue} aria-label={`Colour ${hue + 1}`} onClick={() => onChange({ hue })}
+            className="size-6 rounded-full outline-offset-2 transition-transform hover:scale-110 aria-checked:outline-2" style={{ background: color, outlineColor: color }}
+          />
+        ))}
+      </div>
+      <p className={`mt-4 text-muted ${SMALL}`}>Icon</p>
+      <div role="radiogroup" aria-label="Icon" className="mt-1.5 -ml-1 grid grid-cols-6 gap-1">
+        {Object.entries(ICONS).map(([name, Icon]) => {
+          const on = draft.icon === name;
+          return (
+            <button
+              key={name} type="button" role="radio" aria-checked={on} aria-label={name} onClick={() => onChange({ icon: name, own: true })}
+              className="grid h-10 place-items-center rounded-[11px] text-muted transition-colors hover:bg-hover hover:text-ink" style={on ? { color, background: tint(color, 18) } : undefined}
+            >
+              <Icon size={18} strokeWidth={1.7} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+type LengthProps = { name: string; icon: LucideIcon; color: string; minutes: number; least: number; most?: number; onChange: (minutes: number) => void };
+
+function Length({ name, icon, color, minutes, least, most = DAY_MINUTES, onChange }: LengthProps) {
   // Small steps for short habits, half hours for the rest.
   const less = Math.max(least, minutes - (minutes <= 60 ? 15 : 30));
   const more = Math.min(most, minutes + (minutes < 60 ? 15 : 30));
+  const round = "grid size-8 shrink-0 place-items-center rounded-full bg-tint/[0.07] transition-colors enabled:hover:bg-tint/[0.14] disabled:opacity-35";
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className={`text-muted ${SMALL}`}>{name}</span>
-      <div className="flex h-9 items-center rounded-[9px] bg-well ring-1 ring-tint/[0.09] ring-inset">
-        <button type="button" aria-label={`Less on a ${name.toLowerCase()}`} disabled={minutes <= least} onClick={() => onChange(less)} className="icon-button"><Minus size={14} strokeWidth={2} /></button>
-        <span className="w-[62px] text-center tabular-nums">{formatClock(minutes)} h</span>
-        <button type="button" aria-label={`More on a ${name.toLowerCase()}`} disabled={minutes >= most} onClick={() => onChange(more)} className="icon-button"><Plus size={14} strokeWidth={2} /></button>
+    <div className={TILE}>
+      <TileName icon={icon} color={color}>{name}</TileName>
+      <div className="mt-2 flex items-center gap-2">
+        <span className={`min-w-0 flex-1 truncate ${VALUE}`}>{minutes ? formatSpan(minutes) : "Off"}</span>
+        <button type="button" aria-label={`Less on a ${name.toLowerCase()}`} disabled={minutes <= least} onClick={() => onChange(less)} className={round}><Minus size={14} strokeWidth={2.2} /></button>
+        <button type="button" aria-label={`More on a ${name.toLowerCase()}`} disabled={minutes >= most} onClick={() => onChange(more)} className={round}><Plus size={14} strokeWidth={2.2} /></button>
       </div>
     </div>
   );

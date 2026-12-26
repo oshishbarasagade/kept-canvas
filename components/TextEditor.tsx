@@ -1,6 +1,6 @@
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { FRAME_TITLE } from "@/lib/hit";
-import { ARROW_TEXT, arrowLabel, fit, LINE_HEIGHT, NOTE, TODO, todoTextWidth } from "@/lib/measure";
+import { ARROW_TEXT, arrowLabel, fit, LINE_HEIGHT, noteFont, notePadding, TODO, todoTextWidth } from "@/lib/measure";
 import { continueList, type Selection, toggleBold } from "@/lib/rich";
 import { endEdit, updateLive, useStore } from "@/lib/store";
 import { frameOf, lineColor, paperOf } from "@/lib/style";
@@ -56,9 +56,9 @@ function Editor({ id }: { id: string }) {
   const isArrow = el.type === "arrow";
   // An empty arrow gets room for a few letters.
   const label = isArrow ? arrowLabel({ ...el, text: el.text || "Text" }) : null;
-  const inset = isNote ? NOTE.padding : isTodo ? TODO.padding : 0;
+  const inset = el.type === "note" ? notePadding(el) : isTodo ? TODO.padding : 0;
   const indent = isTodo ? TODO.box : 0;
-  const fontSize = el.type === "text" ? el.fontSize : isFrame ? 13 : isArrow ? ARROW_TEXT : look.noteSize;
+  const fontSize = el.type === "text" ? el.fontSize : el.type === "note" ? noteFont(el) : isFrame ? 13 : isArrow ? ARROW_TEXT : look.noteSize;
   const left = label ? label.x - 8 : el.x + (isFrame ? 2 : inset + indent);
   const top = label ? label.y + 3 : isFrame ? el.y - FRAME_TITLE + 2 : el.y + inset;
   const style: CSSProperties = {

@@ -21,6 +21,7 @@ import {
   isFile,
   type LinkPreview,
   type MoneyEntry,
+  NOTE_SCALE,
   PHOTO_FILTERS,
   PLAN_ALERTS,
   type PlanDay,
@@ -296,7 +297,7 @@ export function parseElement(
         ? [{ name: link.name.slice(0, 80), canvasId: link.canvasId, ...(isId(link.itemId) && { itemId: link.itemId }) }]
         : [],
     );
-    return { ...base, type: "note", text: raw.text, ...(links.length && { links }), ...color };
+    return { ...base, type: "note", text: raw.text, ...(links.length && { links }), ...(isNumber(raw.size) && raw.size >= NOTE_SCALE.min && raw.size <= NOTE_SCALE.max && raw.size !== 1 && { size: raw.size }), ...color };
   }
   if (raw.type === "text" && typeof raw.text === "string" && isPositive(raw.fontSize)) {
     return { ...base, type: "text", text: raw.text, fontSize: raw.fontSize, autoWidth: raw.autoWidth === true, ...color };

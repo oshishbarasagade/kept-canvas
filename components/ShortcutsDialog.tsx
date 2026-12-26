@@ -12,6 +12,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["Emojis", "E"],
       ["Table, canvas", "G  B"],
       ["Kanban, countdown, money", "Q  C  W"],
+      ["Habits and goals", "H"],
       ["Open a PDF", "P"],
       ["Image, video, audio", "I  M  U"],
       ["Shape, arrow", "R  A"],

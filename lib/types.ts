@@ -90,6 +90,66 @@ export type MoneyEntry = {
 /** Income and expenses, month by month. */
 export type MoneyElement = ElementBase & { type: "money"; title: string; currency: string; entries: MoneyEntry[]; clients?: string[]; color?: Color };
 
+export const PLAN_ALERTS = ["done", "rest", "start", "evening", "long"] as const;
+export type PlanAlert = (typeof PLAN_ALERTS)[number];
+/** Something to work on every day. All lengths are in minutes. */
+export type PlanHabit = {
+  id: string;
+  name: string;
+  icon: string;
+  /** Place in the list of colours. */
+  hue: number;
+  full: number;
+  /** What is enough on a busy day. 0 if it can wait. */
+  busy: number;
+  /** When to start, such as "18:00". */
+  at?: string;
+  /** Days before this one are not counted. */
+  since: string;
+  /** From this day on it is no longer shown. What was done stays. */
+  ended?: string;
+  /** Lengths it had before, up to the day `until`, the oldest first. */
+  was?: { until: string; full: number; busy: number }[];
+};
+export type PlanGoal = {
+  id: string;
+  name: string;
+  /** Counted by hand, hours of a habit, income of a Money card in every month, or done once. */
+  kind: "number" | "hours" | "money" | "once";
+  /** In the unit of its kind: a number, hours, hundredths of a currency, or 1. */
+  target: number;
+  /** Where it stands and where it started, for those counted by hand. */
+  value: number;
+  start: number;
+  since: string;
+  until?: string;
+  habit?: string;
+  /** The Money card, and whose payments count. Without names, all income does. */
+  card?: string;
+  clients?: string[];
+};
+export type PlanDay = {
+  /** Only kept if it differs from what the day of the week says. */
+  busy?: boolean;
+  done?: Record<string, number>;
+  notes?: Record<string, string>;
+};
+/** Habits with hours for every day, and goals. */
+export type PlanElement = ElementBase & {
+  type: "plan";
+  title: string;
+  habits: PlanHabit[];
+  goals: PlanGoal[];
+  days: Record<string, PlanDay>;
+  /** Days of the week that are busy ones, from 0 for Sunday. */
+  light?: number[];
+  /** When to say what is still open. */
+  evening?: string;
+  /** The messages that are turned off. */
+  quiet?: PlanAlert[];
+  color?: Color;
+};
+
 export type AudioElement = ElementBase & {
   type: "audio";
   assetId: string;
@@ -203,7 +263,8 @@ export type CanvasElement =
   | BoardElement
   | EmojiElement
   | CountdownElement
-  | MoneyElement;
+  | MoneyElement
+  | PlanElement;
 
 export type AssetKind = "image" | "video" | "audio";
 
@@ -283,7 +344,7 @@ export const isMedia = (el: CanvasElement): el is MediaElement =>
 export const isFile = (el: CanvasElement): el is MediaElement | AudioElement => isMedia(el) || el.type === "audio";
 
 /** Items that make sense on their own, without a canvas around them. */
-export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link", "table", "board", "emoji", "countdown", "money"].includes(el.type);
+export const canKeep = (el: CanvasElement) => isFile(el) || ["note", "text", "todo", "link", "table", "board", "emoji", "countdown", "money", "plan"].includes(el.type);
 
 /** Items that need a stored file, which includes the pictures of links. */
 export const hasAsset = (
@@ -294,7 +355,7 @@ export const hasAsset = (
 /** An item deleted by the user, which can still be brought back. */
 export type TrashRow = { id: string; deletedAt: number; element: CanvasElement };
 
-export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio", "table", "board", "countdown", "money"] as const;
+export const COLORED = ["note", "text", "todo", "shape", "arrow", "draw", "frame", "link", "audio", "table", "board", "countdown", "money", "plan"] as const;
 export type ColoredType = (typeof COLORED)[number];
 export type ColoredElement = Extract<CanvasElement, { type: ColoredType }>;
 export const isColored = (el: CanvasElement): el is ColoredElement => COLORED.includes(el.type as ColoredType);
@@ -305,6 +366,7 @@ export function textOf(el: CanvasElement): string {
   if (el.type === "todo") return el.items.map((item) => item.text).join("\n");
   if (el.type === "frame" || el.type === "countdown") return el.title;
   if (el.type === "money") return [el.title || "Money", ...new Set([...(el.clients ?? []), ...el.entries.flatMap((e) => [e.category, e.note, e.client])])].filter(Boolean).join("\n");
+  if (el.type === "plan") return [el.title || "My year", ...[...el.habits, ...el.goals].map((item) => item.name)].join("\n");
   if (el.type === "emoji") return `${el.emoji} ${el.name}`;
   if (el.type === "table") return el.cells.map((row) => row.join("\t")).join("\n");
   if (el.type === "arrow") return el.text ?? "";

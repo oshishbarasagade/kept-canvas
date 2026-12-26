@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { startAppearance } from "@/lib/appearance";
 import { clock, today } from "@/lib/dates";
+import { watchPlans } from "@/lib/plan-clock";
 import { startReminders } from "@/lib/reminders";
 import { startFolderSync } from "@/lib/folder-sync";
 import { getState, setDialog, toast, useStore } from "@/lib/store";
@@ -16,6 +17,7 @@ import { ImportDialog } from "./ImportDialog";
 import { BoardDialog, LabelsDialog, PointDialog } from "./ItemDialogs";
 import { LinkDialog } from "./LinkDialog";
 import { MoneyDialog } from "./MoneyDialog";
+import { PlanDialog } from "./PlanDialog";
 import { PhotoDialog } from "./PhotoDialog";
 import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
@@ -155,7 +157,9 @@ function Workspace() {
   const counting = useStore((s) => s.counting !== null);
   const photoId = useStore((s) => s.photoId);
   const moneyId = useStore((s) => s.moneyId);
+  const planId = useStore((s) => s.planId);
   const importing = useStore((s) => s.importing);
+  useEffect(watchPlans, []);
   useEffect(startFolderSync, []);
   useEffect(startReminders, []);
   // Tasks become due as time goes by.
@@ -200,6 +204,7 @@ function Workspace() {
       {dating && <DatesDialog />}
       {counting && <CountdownDialog />}
       {moneyId && <MoneyDialog key={moneyId} id={moneyId} />}
+      {planId && <PlanDialog key={planId} id={planId} />}
       {photoId && <PhotoDialog key={photoId} id={photoId} />}
       {dialog === "labels" && <LabelsDialog onClose={() => setDialog(null)} />}
       <ContextMenu />

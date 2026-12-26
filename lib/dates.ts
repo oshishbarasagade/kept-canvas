@@ -21,6 +21,15 @@ export function addDays(day: string, days: number) {
   return dayOf(date);
 }
 
+/** Weeks start on Sunday or Monday (or Saturday), depending on the country. */
+export function firstWeekday() {
+  const locale = new Intl.Locale(navigator.language) as Intl.Locale & {
+    getWeekInfo?: () => { firstDay: number };
+    weekInfo?: { firstDay: number };
+  };
+  return ((locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1) % 7;
+}
+
 /** The same day of the next month, or its last day if the month is too short. */
 export function addMonth(day: string, monthDay: number) {
   const [year, month] = day.split("-").map(Number) as [number, number];

@@ -1,0 +1,328 @@
+import { Bell, ChevronLeft, ChevronRight, Flame, Minus, Pause, Pencil, Play, Plus, Square, Trash2 } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { changePlan } from "@/lib/cards";
+import { addDays, describeDay, describeTime } from "@/lib/dates";
+import {
+  DAY_MINUTES, describeStreak, formatClock, habitsOn, HUES, hueOf, iconFor, isBusy, isMet, MAX_HABITS, minutesOf, noteOf, ofHours, shareOf, streakOf, targetOf, totalsOn, withBusy, withHabit,
+  withMinutes, withNote, withoutHabit,
+} from "@/lib/plan";
+import { finishRun, mayNotify, pauseRun, resumeRun, startRun } from "@/lib/plan-clock";
+import { elapsedOf, type Run } from "@/lib/plan-run";
+import type { PlanElement, PlanHabit } from "@/lib/types";
+import { CHIP, FIELD, HabitIcon, ICONS, intoView, Labelled, QUIET, Segments, SMALL, SOLID, tint } from "./PlanParts";
+
+const STEP = 30;
+const RADIUS = 42;
+const ROUND = 2 * Math.PI * RADIUS;
+/** For people who start with an empty card. */
+const IDEAS: [name: string, full: number, busy: number][] = [["Exercise", 60, 30], ["Reading", 30, 15], ["Study", 120, 60], ["Learn a language", 60, 30], ["Writing", 60, 30], ["Side project", 120, 60]];
+
+type Draft = Pick<PlanHabit, "name" | "icon" | "hue" | "full" | "busy"> & { id?: string; at: string; /** Until somebody picks one, the icon follows the name. */ own: boolean };
+
+type Props = { el: PlanElement; shown: PlanElement; run: Run | null; now: number; day: string; today: string; onDay: (day: string) => void };
+
+/** `shown` is the card with the time of the clock, `el` the one that is saved. */
+export function PlanToday({ el, shown, run, now, day, today, onDay }: Props) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  /** The habit that was just finished, which asks what was done. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const habits = habitsOn(el, day);
+  const { done, plan, share } = totalsOn(shown, day);
+  const [value, rest] = ofHours(done, plan);
+  const streak = streakOf(shown, today);
+  const date = new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long" });
+  const near = Math.abs(Date.parse(day) - Date.parse(today)) <= 86_400_000;
+  const free = [...HUES.keys()].find((hue) => !el.habits.some((habit) => !habit.ended && habit.hue === hue)) ?? el.habits.length % HUES.length;
+  const blank = (name = "", full = 60, busy = 30): Draft => ({ name, full, busy, icon: iconFor(name), hue: free, at: "", own: false });
+
+  function save(draft: Draft) {
+    const { id, own: _, at, ...rest } = draft;
+    const name = rest.name.trim();
+    if (!name) return;
+    if (at) mayNotify();
+    const change = { ...rest, name, at: at || undefined };
+    changePlan(el.id, (plan) => (id ? withHabit(plan, id, change, today) : { ...plan, habits: [...plan.habits, { ...change, id: crypto.randomUUID(), since: day < today ? day : today }] }));
+    setDraft(null);
+  }
+
+  return (
+    <div className="p-5">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+        <div className="relative grid size-[96px] shrink-0 place-items-center">
+          <svg viewBox="0 0 96 96" className="absolute inset-0 -rotate-90" aria-hidden>
+            <circle cx="48" cy="48" r={RADIUS} fill="none" strokeWidth="8" className="stroke-tint/[0.08]" />
+            <circle
+              cx="48" cy="48" r={RADIUS} fill="none" strokeWidth="8" strokeLinecap="round" stroke={HUES[3]} strokeDasharray={ROUND} strokeDashoffset={ROUND * (1 - share)}
+              opacity={share ? 1 : 0} className="transition-[stroke-dashoffset] duration-500 ease-out"
+            />
+          </svg>
+          <span className="text-[calc(19px*var(--text))] font-bold tracking-[-0.02em] tabular-nums">{Math.floor(share * 100)}%</span>
+        </div>
+        <div className="min-w-[180px] flex-1">
+          <div className="-ml-2 flex items-center text-muted">
+            <button type="button" aria-label="Previous day" onClick={() => onDay(addDays(day, -1))} className="icon-button !size-7">
+              <ChevronLeft size={16} strokeWidth={1.8} />
+            </button>
+            <span aria-live="polite" className="px-0.5">{near ? `${describeDay(day, today).text}, ${date}` : date}</span>
+            <button type="button" aria-label="Next day" disabled={day >= today} onClick={() => onDay(addDays(day, 1))} className="icon-button !size-7">
+              <ChevronRight size={16} strokeWidth={1.8} />
+            </button>
+          </div>
+          <p data-testid="plan-total" className="mt-0.5 text-[calc(30px*var(--text))] leading-tight font-bold tracking-[-0.025em] tabular-nums">
+            {value} <span className="text-[calc(15px*var(--text))] font-medium tracking-normal text-muted">{rest}</span>
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-muted">
+            <Flame size={14} strokeWidth={1.9} style={streak ? { color: HUES[0] } : undefined} />
+            {streak ? describeStreak(streak) : "Finish a day to start a streak"}
+          </p>
+        </div>
+        <Segments
+          label="Kind of day"
+          value={isBusy(el, day) ? "busy" : "full"}
+          options={[["full", "Full day"], ["busy", "Busy day"]]}
+          onChange={(kind) => changePlan(el.id, (plan) => withBusy(plan, day, kind === "busy"))}
+          className="max-[560px]:w-full"
+        />
+      </div>
+
+      <ul className="mt-5 flex flex-col gap-2">
+        {habits.map((habit) =>
+          draft?.id === habit.id ? (
+            <li key={habit.id}>
+              <HabitForm
+                draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)}
+                onDelete={() => {
+                  changePlan(el.id, (plan) => withoutHabit(plan, habit.id, today));
+                  setDraft(null);
+                }}
+              />
+            </li>
+          ) : (
+            <Row
+              key={habit.id}
+              el={el} shown={shown} habit={habit} day={day} now={now} run={day === today && run?.plan === el.id && run.habit === habit.id ? run : null}
+              canStart={day === today} asking={asking === habit.id} onAsked={() => setAsking(null)}
+              onEdit={() => setDraft({ ...habit, at: habit.at ?? "", own: true })}
+              onFinish={() => void finishRun().then((saved) => saved && setAsking(habit.id))}
+            />
+          ),
+        )}
+      </ul>
+
+      {draft && !draft.id ? (
+        <div className="mt-2">
+          <HabitForm draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} />
+        </div>
+      ) : !habits.length ? (
+        <div className="rounded-[14px] bg-well p-5 text-center">
+          <p className="font-semibold">What do you want to do every day?</p>
+          <p className="mx-auto mt-1 max-w-[380px] text-muted">Give it a number of hours for a full day, and fewer for a busy one. Both keep your streak.</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+            {IDEAS.map(([name, full, busy]) => (
+              <button key={name} type="button" onClick={() => setDraft(blank(name, full, busy))} className={CHIP}>{name}</button>
+            ))}
+            <button type="button" onClick={() => setDraft(blank())} className={`${CHIP} flex items-center gap-1 !bg-ink font-medium !text-on-ink`}>
+              <Plus size={14} strokeWidth={2} /> Your own
+            </button>
+          </div>
+        </div>
+      ) : (
+        el.habits.filter((habit) => !habit.ended).length < MAX_HABITS && (
+          <button type="button" onClick={() => setDraft(blank())} className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-[14px] text-muted ring-1 ring-tint/[0.08] transition-colors ring-inset hover:bg-hover hover:text-ink">
+            <Plus size={15} strokeWidth={1.9} /> Add a habit
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
+type RowProps = {
+  el: PlanElement; shown: PlanElement; habit: PlanHabit; day: string; now: number; run: Run | null; canStart: boolean; asking: boolean;
+  onAsked: () => void; onEdit: () => void; onFinish: () => void;
+};
+
+function Row({ el, shown, habit, day, now, run, canStart, asking, onAsked, onEdit, onFinish }: RowProps) {
+  const color = hueOf(habit);
+  const minutes = minutesOf(shown, habit, day);
+  const saved = minutesOf(el, habit, day);
+  const target = targetOf(el, habit, day);
+  const met = target > 0 && isMet(shown, habit, day);
+  const [value, rest] = ofHours(minutes, target);
+  const going = !!run && run.since !== null;
+  const step = (way: 1 | -1) => changePlan(el.id, (plan) => {
+    const old = minutesOf(plan, habit, day);
+    // To the next half hour, also after the clock added an uneven time.
+    return withMinutes(plan, habit.id, day, way > 0 ? Math.floor(old / STEP) * STEP + STEP : Math.ceil(old / STEP) * STEP - STEP);
+  });
+  return (
+    <li
+      aria-label={habit.name}
+      className="group rounded-[14px] bg-well p-3 transition-shadow"
+      style={run ? { boxShadow: `inset 0 0 0 1.5px ${tint(color, 60)}` } : undefined}
+    >
+      <div className="flex items-center gap-3 max-[560px]:flex-wrap">
+        <HabitIcon habit={habit} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={onEdit} aria-label={`Change ${habit.name}`} className="flex min-w-0 items-center gap-1.5 text-left font-medium">
+              <span className="truncate">{habit.name}</span>
+              <Pencil size={12} strokeWidth={1.8} className="shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100 max-[560px]:opacity-100" />
+            </button>
+            {habit.at && canStart && !met && !run && (
+              <span className={`ml-1 flex items-center gap-1 text-faint ${SMALL}`}><Bell size={11} strokeWidth={1.9} /> {describeTime(habit.at)}</span>
+            )}
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-tint/[0.08]">
+            <div className="h-full rounded-full transition-[width] duration-500 ease-out" style={{ width: `${shareOf(shown, habit, day) * 100}%`, background: color }} />
+          </div>
+        </div>
+        <div className="flex items-center gap-1 max-[560px]:w-full max-[560px]:justify-end">
+          <button type="button" aria-label={`Half an hour less ${habit.name}`} disabled={!saved} onClick={() => step(-1)} className="icon-button !rounded-full">
+            <Minus size={15} strokeWidth={2} />
+          </button>
+          <span data-testid="hours" className={`w-[76px] text-center tabular-nums ${met ? "font-semibold" : ""}`}>
+            {run ? formatClock(minutes) : value} <span className="font-normal text-muted">{rest}</span>
+          </span>
+          <button type="button" aria-label={`Half an hour more ${habit.name}`} disabled={minutes >= DAY_MINUTES} onClick={() => step(1)} className="icon-button !rounded-full">
+            <Plus size={15} strokeWidth={2} />
+          </button>
+          {canStart && !run && (
+            <button
+              type="button"
+              aria-label={`Start ${habit.name}`}
+              onClick={() => void startRun(el, habit)}
+              className="ml-1.5 flex h-9 w-[84px] items-center justify-center gap-1.5 rounded-full font-medium transition-[filter] hover:brightness-110"
+              style={{ color, background: tint(color, 16) }}
+            >
+              <Play size={13} fill="currentColor" strokeWidth={0} /> Start
+            </button>
+          )}
+        </div>
+      </div>
+      {run && (
+        <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
+          <span className={`size-2 rounded-full ${going ? "animate-pulse" : "opacity-40"}`} style={{ background: color }} />
+          <span role="timer" aria-label="Time of the clock" className="text-[calc(20px*var(--text))] font-semibold tracking-[-0.02em] tabular-nums">{stopwatch(elapsedOf(run, now))}</span>
+          <span className="flex-1 truncate text-muted">{going ? "" : "Paused"}</span>
+          <button type="button" onClick={going ? pauseRun : resumeRun} className={`flex items-center gap-1.5 ${QUIET}`}>
+            {going ? <Pause size={13} fill="currentColor" strokeWidth={0} /> : <Play size={13} fill="currentColor" strokeWidth={0} />}
+            {going ? "Pause" : "Continue"}
+          </button>
+          <button type="button" onClick={onFinish} className={SOLID}>
+            <Square size={11} fill="currentColor" strokeWidth={0} /> Stop
+          </button>
+        </div>
+      )}
+      {!run && (saved > 0 || asking || noteOf(el, habit, day)) && <Note key={`${day}${asking}`} el={el} habit={habit} day={day} focus={asking} onDone={onAsked} />}
+    </li>
+  );
+}
+
+/** Milliseconds as "1:04:09" */
+export function stopwatch(ms: number) {
+  const seconds = Math.floor(Math.max(0, ms) / 1000);
+  return `${formatClock(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function Note({ el, habit, day, focus, onDone }: { el: PlanElement; habit: PlanHabit; day: string; focus: boolean; onDone: () => void }) {
+  const saved = noteOf(el, habit, day);
+  const [text, setText] = useState(saved);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus) field.current?.focus();
+  }, [focus]);
+  return (
+    <input
+      ref={field}
+      aria-label={`What you did, ${habit.name}`}
+      placeholder="What did you do?"
+      value={text}
+      maxLength={300}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={() => {
+        if (text.trim() !== saved) changePlan(el.id, (plan) => withNote(plan, habit.id, day, text));
+        if (focus) onDone();
+      }}
+      onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+      className="mt-1.5 -mb-1 ml-9 h-8 w-[calc(100%-36px)] rounded-[8px] bg-transparent px-3 text-muted transition-colors outline-none select-text placeholder:text-faint hover:bg-hover focus:bg-hover focus:text-ink"
+    />
+  );
+}
+
+type FormProps = { draft: Draft; onChange: (draft: Draft) => void; onSave: (draft: Draft) => void; onCancel: () => void; onDelete?: () => void };
+
+function HabitForm({ draft, onChange, onSave, onCancel, onDelete }: FormProps) {
+  const set = (change: Partial<Draft>) => onChange({ ...draft, ...change });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSave(draft);
+  };
+  return (
+    <form ref={intoView} onSubmit={submit} aria-label={draft.id ? "Change the habit" : "New habit"} className="animate-fade rounded-[14px] bg-well p-4 ring-1 ring-tint/[0.08] ring-inset">
+      <div className="flex items-center gap-3">
+        <HabitIcon habit={draft} />
+        <input
+          autoFocus
+          aria-label="Name of the habit"
+          placeholder="Name, such as Reading"
+          value={draft.name}
+          maxLength={80}
+          onChange={(event) => set({ name: event.target.value, ...(!draft.own && { icon: iconFor(event.target.value) }) })}
+          className={`min-w-0 flex-1 ${FIELD}`}
+        />
+      </div>
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-4">
+        <Length name="Full day" minutes={draft.full} least={15} onChange={(full) => set({ full, busy: Math.min(draft.busy, full) })} />
+        <Length name="Busy day" minutes={draft.busy} least={0} most={draft.full} onChange={(busy) => set({ busy })} />
+        <Labelled name="Remind me at (optional)">
+          <input type="time" aria-label="Remind me at" value={draft.at} onChange={(event) => set({ at: event.target.value })} className={`w-[128px] ${FIELD}`} />
+        </Labelled>
+      </div>
+      <div role="radiogroup" aria-label="Colour of the habit" className="mt-4 flex flex-wrap gap-2">
+        {HUES.map((color, hue) => (
+          <button
+            key={color} type="button" role="radio" aria-checked={draft.hue === hue} aria-label={`Colour ${hue + 1}`} onClick={() => set({ hue })}
+            className="size-6 rounded-full outline-offset-2 transition-transform hover:scale-110 aria-checked:outline-2" style={{ background: color, outlineColor: color }}
+          />
+        ))}
+      </div>
+      <div role="radiogroup" aria-label="Icon" className="mt-3 -ml-1.5 flex flex-wrap gap-0.5">
+        {Object.entries(ICONS).map(([name, Icon]) => (
+          <button
+            key={name} type="button" role="radio" aria-checked={draft.icon === name} aria-label={name} onClick={() => set({ icon: name, own: true })}
+            className="grid size-8 place-items-center rounded-[9px] text-muted transition-colors hover:bg-hover hover:text-ink aria-checked:bg-chosen aria-checked:text-ink"
+          >
+            <Icon size={16} strokeWidth={1.7} />
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 flex items-center gap-1">
+        {onDelete && (
+          <button type="button" onClick={onDelete} className={`-ml-2 flex items-center gap-1.5 ${QUIET} hover:!text-bad`}>
+            <Trash2 size={14} strokeWidth={1.8} /> Remove
+          </button>
+        )}
+        <span className="flex-1" />
+        <button type="button" onClick={onCancel} className={QUIET}>Cancel</button>
+        <button type="submit" disabled={!draft.name.trim()} className={SOLID}>{draft.id ? "Save" : "Add"}</button>
+      </div>
+    </form>
+  );
+}
+
+function Length({ name, minutes, least, most = DAY_MINUTES, onChange }: { name: string; minutes: number; least: number; most?: number; onChange: (minutes: number) => void }) {
+  // Small steps for short habits, half hours for the rest.
+  const less = Math.max(least, minutes - (minutes <= 60 ? 15 : 30));
+  const more = Math.min(most, minutes + (minutes < 60 ? 15 : 30));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={`text-muted ${SMALL}`}>{name}</span>
+      <div className="flex h-9 items-center rounded-[9px] bg-well ring-1 ring-tint/[0.09] ring-inset">
+        <button type="button" aria-label={`Less on a ${name.toLowerCase()}`} disabled={minutes <= least} onClick={() => onChange(less)} className="icon-button"><Minus size={14} strokeWidth={2} /></button>
+        <span className="w-[62px] text-center tabular-nums">{formatClock(minutes)} h</span>
+        <button type="button" aria-label={`More on a ${name.toLowerCase()}`} disabled={minutes >= most} onClick={() => onChange(more)} className="icon-button"><Plus size={14} strokeWidth={2} /></button>
+      </div>
+    </div>
+  );
+}

@@ -46,8 +46,14 @@ export const leftOf = ({ endsAt, left }: Pick<Focus, "endsAt" | "left">, now = D
 
 let sound: AudioContext | null = null;
 
+/** Browsers only allow sound right after a click. */
+export function allowSound() {
+  sound ??= new AudioContext();
+  void sound.resume();
+}
+
 /** Two soft tones. */
-function chime() {
+export function chime() {
   if (!sound || !useFocus.getState().sound) return;
   for (const [i, pitch] of [660, 880].entries()) {
     const tone = sound.createOscillator();
@@ -67,8 +73,7 @@ export function startFocus() {
   const state = useFocus.getState();
   change({ endsAt: Date.now() + (state.left || LENGTHS[state.phase]) });
   // Browsers only allow both of these right after a click.
-  sound ??= new AudioContext();
-  void sound.resume();
+  allowSound();
   if ("Notification" in window && Notification.permission === "default") void Notification.requestPermission();
 }
 export const pauseFocus = () => change({ endsAt: null, left: leftOf(useFocus.getState()) });

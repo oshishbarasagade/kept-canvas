@@ -2,6 +2,7 @@ import { AudioLines, Globe, Inbox, Paperclip, Play, SquareArrowOutUpLeft, Trash2
 import { type PointerEvent, useRef, useState } from "react";
 import { formatMoney, monthOf, monthTotals } from "@/lib/money";
 import { countdownWords, formatTime } from "@/lib/paint";
+import { ofHours, totalsOn } from "@/lib/plan";
 import { wordsOf } from "@/lib/rich";
 import { nameOfCanvas, useStore } from "@/lib/store";
 import { cardOf, paperOf } from "@/lib/style";
@@ -272,6 +273,18 @@ function Card({ el }: { el: CanvasElement }) {
         <p className="truncate font-semibold">{el.title || "Money"}</p>
         <p className="truncate" style={{ color: muted }}>
           {formatMoney(monthTotals(el, monthOf(look.today)).left, el.currency)} left this month
+        </p>
+      </div>
+    );
+  }
+  if (el.type === "plan") {
+    const { fill, ink, muted } = cardOf(el, look);
+    const { done, plan } = totalsOn(el, look.today);
+    return (
+      <div className="p-3" style={{ background: fill, color: ink }}>
+        <p className="truncate font-semibold">{el.title || "Habits"}</p>
+        <p className="truncate" style={{ color: muted }}>
+          {ofHours(done, plan).join(" ")} today
         </p>
       </div>
     );

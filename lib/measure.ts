@@ -4,7 +4,7 @@ import { type Look, lookOf } from "./style";
 import { pointAt } from "./connect";
 import { parseRich, isRich, type Run } from "./rich";
 import { hostOf } from "./url";
-import type { ArrowElement, CanvasElement, LinkElement, Rect, TableElement, NoteElement, Size, TextElement, TodoElement } from "./types";
+import type { ArrowElement, CanvasElement, LinkElement, PlanElement, Rect, TableElement, NoteElement, Size, TextElement, TodoElement } from "./types";
 
 export const LINE_HEIGHT = 1.45;
 export const NOTE = { padding: 18, width: 240, height: 160 };
@@ -179,6 +179,9 @@ function fitTodo(el: TodoElement): TodoElement {
 export const TABLE = { x: 10, y: 8, width: 360, column: 56 };
 export const COUNTDOWN = { width: 250, height: 138 };
 export const MONEY = { width: 280, height: 190 };
+/** Habits: a head, one line for each of them, and the boxes of half a year. */
+export const PLAN = { width: 340, top: 128, row: 25, grid: 118, weeks: 26 };
+export const planHeight = (el: PlanElement) => (el.habits.some((habit) => !habit.ended) ? PLAN.top + el.habits.filter((habit) => !habit.ended).length * PLAN.row + PLAN.grid : 110);
 export const BOARD = { width: 250, height: 72 };
 
 /** Position of every row below the top of a table. The highest cell decides. */
@@ -258,6 +261,7 @@ export function fit<T extends CanvasElement>(el: T): T {
   if (el.type === "todo") return fitTodo(el) as T;
   if (el.type === "table") return fitTable(el) as T;
   if (el.type === "board") return { ...el, height: BOARD.height };
+  if (el.type === "plan") return { ...el, height: Math.round((planHeight(el) * el.width) / PLAN.width) };
   if (el.type === "link") return { ...el, height: linkLayout(el).height };
   return el;
 }

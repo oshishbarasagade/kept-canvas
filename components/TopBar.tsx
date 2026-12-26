@@ -4,11 +4,14 @@ import { isApple } from "@/lib/platform";
 import { redo, setDialog, toast, undo, useStore } from "@/lib/store";
 import { cameFrom, exportBackup, exportImage, goBack, retrySave } from "@/lib/workspace";
 import { FocusTimer } from "./FocusTimer";
+import { useRun } from "@/lib/plan-run";
+import { WorkClock } from "./WorkClock";
 import { pickBackup } from "./pickMedia";
 import { Popover, TipBelow } from "./Popover";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 
 export function TopBar() {
+  const working = useRun((s) => s.run !== null);
   const needsHelp = useStore((s) => !!s.folder && !["synced", "syncing"].includes(s.folder.status));
   return (
     <header className="fixed inset-x-0 top-0 z-30 flex h-[calc(var(--bar)+env(safe-area-inset-top))] items-center gap-2 border-b max-[480px]:gap-0 border-line bg-bar pt-[env(safe-area-inset-top)] pr-2 pl-2">
@@ -39,7 +42,10 @@ export function TopBar() {
           <CalendarCheck2 size={16.5} strokeWidth={1.6} />
           <TipBelow>Upcoming tasks</TipBelow>
         </button>
-        <FocusTimer />
+        <WorkClock />
+        <div className={working ? "max-[480px]:hidden" : ""}>
+          <FocusTimer />
+        </div>
         <BackupMenu />
         <button
           type="button"

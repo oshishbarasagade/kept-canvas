@@ -26,6 +26,7 @@ import {
   StickyNote,
   Table,
   Type,
+  Target,
   Wallet,
 } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
@@ -87,6 +88,7 @@ const EXTRA: ToolItem[] = [
   { tool: "kanban", label: "Kanban board", short: "Kanban", key: "Q", icon: Kanban, run: pick("kanban") },
   { tool: "countdown", label: "Countdown", key: "C", icon: Hourglass, run: pick("countdown") },
   { tool: "money", label: "Money", key: "W", icon: Wallet, run: pick("money") },
+  { tool: "plan", label: "Habits and goals", short: "Habits", key: "H", icon: Target, run: pick("plan") },
   // Without a key, so that nobody turns the microphone on by accident.
   { tool: "voice", label: "Voice note", short: "Voice", icon: Mic, run: () => void startVoice() },
   { tool: "pdf", label: "Open a PDF", short: "PDF", key: "P", icon: FileText, run: () => void pickMedia("pdf") },

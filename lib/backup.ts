@@ -2,6 +2,7 @@ import type JSZipType from "jszip";
 import type { WorkspaceDB } from "./db";
 import { EXTENSIONS, sniff } from "./media";
 import { MAX_AMOUNT } from "./money";
+import { DAY_MINUTES, HUES } from "./plan";
 import { parseUrl } from "./url";
 import {
   type Asset,
@@ -21,6 +22,11 @@ import {
   type LinkPreview,
   type MoneyEntry,
   PHOTO_FILTERS,
+  PLAN_ALERTS,
+  type PlanDay,
+  type PlanElement,
+  type PlanGoal,
+  type PlanHabit,
   type Point,
   type Settings,
   SHAPES,
@@ -31,7 +37,7 @@ import {
   NOTE_COLORS,
   type NoteLink,
 } from "./types";
-import { isDay } from "./dates";
+import { isDay, isTime } from "./dates";
 import { whenOf } from "./todo";
 
 export const FORMAT = "kept-backup";
@@ -191,6 +197,51 @@ const isShare = (v: unknown): v is number => isNumber(v) && v >= 0 && v <= 1;
 const isPoint = (v: unknown): v is Point => isObject(v) && isNumber(v.x) && isNumber(v.y);
 const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
 
+/** Everything about habits. What was done is refused if it is broken, the settings fall back to the usual ones. */
+function parsePlan(raw: Record<string, unknown>, bad: Error): Pick<PlanElement, "habits" | "goals" | "days" | "light" | "evening" | "quiet"> {
+  const words = (v: unknown, length: number) => (typeof v === "string" ? v.replace(/\n/g, " ").slice(0, length) : "");
+  const isMinutes = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= DAY_MINUTES;
+  const habits = (raw.habits as unknown[]).map((habit): PlanHabit => {
+    if (!isObject(habit) || !isId(habit.id) || !isMinutes(habit.full) || !isMinutes(habit.busy) || !isDay(habit.since)) throw bad;
+    const { id, full, busy, since } = habit;
+    const was = (Array.isArray(habit.was) ? habit.was : []).map((old: unknown) => {
+      if (!isObject(old) || !isDay(old.until) || !isMinutes(old.full) || !isMinutes(old.busy)) throw bad;
+      return { until: old.until, full: old.full, busy: old.busy };
+    });
+    return {
+      id, full, busy, since, name: words(habit.name, 80) || "Habit",
+      icon: typeof habit.icon === "string" && /^[a-z]{1,20}$/.test(habit.icon) ? habit.icon : "star",
+      hue: Number.isInteger(habit.hue) && (habit.hue as number) >= 0 ? (habit.hue as number) % HUES.length : 0,
+      ...(isTime(habit.at) && { at: habit.at }), ...(isDay(habit.ended) && { ended: habit.ended }), ...(was.length && { was }),
+    };
+  });
+  const goals = (raw.goals as unknown[]).map((goal): PlanGoal => {
+    if (!isObject(goal) || !isId(goal.id) || !isNumber(goal.target) || !isDay(goal.since)) throw bad;
+    const { id, kind, target, since } = goal;
+    if (kind !== "number" && kind !== "hours" && kind !== "money" && kind !== "once") throw bad;
+    const clients = Array.isArray(goal.clients) ? goal.clients.map((name) => words(name, 80)).filter(Boolean) : [];
+    return {
+      id, kind, target, since, name: words(goal.name, 80) || "Goal", value: isNumber(goal.value) ? goal.value : 0, start: isNumber(goal.start) ? goal.start : 0,
+      ...(isDay(goal.until) && { until: goal.until }), ...(isId(goal.habit) && { habit: goal.habit }), ...(isId(goal.card) && { card: goal.card }), ...(clients.length && { clients }),
+    };
+  });
+  const days = Object.fromEntries(Object.entries(raw.days as object).map(([day, value]: [string, unknown]): [string, PlanDay] => {
+    if (!isDay(day) || !isObject(value)) throw bad;
+    const done = Object.entries(isObject(value.done) ? value.done : {}).map(([id, minutes]) => {
+      if (!isId(id) || !isMinutes(minutes)) throw bad;
+      return [id, minutes] as const;
+    });
+    const notes = Object.entries(isObject(value.notes) ? value.notes : {}).flatMap(([id, note]) => (isId(id) && words(note, 300) ? [[id, words(note, 300)] as const] : []));
+    return [day, {
+      ...(typeof value.busy === "boolean" && { busy: value.busy }),
+      ...(done.length && { done: Object.fromEntries(done) }), ...(notes.length && { notes: Object.fromEntries(notes) }),
+    }];
+  }));
+  const light = Array.isArray(raw.light) ? raw.light.filter((day): day is number => Number.isInteger(day) && day >= 0 && day <= 6) : [];
+  const quiet = PLAN_ALERTS.filter((alert) => Array.isArray(raw.quiet) && raw.quiet.includes(alert));
+  return { habits, goals, days, ...(light.length && { light }), ...(isTime(raw.evening) && { evening: raw.evening }), ...(quiet.length && { quiet }) };
+}
+
 function parseLabels(raw: unknown): { labels?: Label[] } {
   const labels = (Array.isArray(raw) ? raw : []).flatMap((label: unknown): Label[] => {
     if (!isObject(label) || typeof label.text !== "string" || !label.text.trim()) return [];
@@ -333,6 +384,9 @@ export function parseElement(
     });
     const clients = Array.isArray(raw.clients) ? [...new Set(raw.clients.map((name) => words(name, 80).trim()))].filter(Boolean) : [];
     return { ...base, type: "money", title: raw.title.replace(/\n/g, " ").slice(0, 200), currency, entries, ...(clients.length && { clients }), ...color };
+  }
+  if (raw.type === "plan" && typeof raw.title === "string" && Array.isArray(raw.habits) && Array.isArray(raw.goals) && isObject(raw.days)) {
+    return { ...base, type: "plan", title: raw.title.replace(/\n/g, " ").slice(0, 200), ...parsePlan(raw, bad), ...color };
   }
   if (raw.type === "link" && typeof raw.url === "string" && typeof raw.title === "string") {
     const url = parseUrl(raw.url);

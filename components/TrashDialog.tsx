@@ -16,6 +16,7 @@ import {
   Trash2,
   Type,
   Video,
+  Target,
   Wallet,
   X,
 } from "lucide-react";
@@ -43,6 +44,7 @@ export const KINDS: Record<CanvasElement["type"], [string, LucideIcon]> = {
   emoji: ["Emoji", Smile],
   countdown: ["Countdown", Hourglass],
   money: ["Money", Wallet],
+  plan: ["Habits", Target],
 };
 
 const when = (time: number) =>

@@ -37,6 +37,7 @@ in `npm run dev`, links stay plain.
 | Draw | `R` shape, `A` arrow or line, `D` pencil or eraser, `F` frame |
 | Kanban board | `Q`. **Add card** at the foot of a column, then drag the card on. **Column** in the panel turns any frame into one |
 | Countdown | `C`. Counts the days until a date |
+| Habits and goals | `H`. A card for your year. Give each habit its hours for a full and for a busy day, start a clock while you work, and see every day as a box for the week, month or year. Goals show whether you are on time, also for income from a Money card. Reminders tell you when to start, when your hours are reached and what is still open |
 | Income and expenses | `W`. A card with what is left this month. Double-click it to add amounts, save your clients, mark what they paid, repeat them every month and see who paid and where the money went |
 | Voice note | The **⋯** menu of the tools. Records with the microphone, straight onto the canvas |
 | PDF | `P`, or drop it. Its pages become images in a frame, up to 40 |

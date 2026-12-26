@@ -5,10 +5,12 @@ import { hasPictures, loadPicture } from "@/lib/emoji";
 import { intersects, visibleWorld } from "@/lib/geometry";
 import { cover, iconPlace, linkPicture, paint, paintLabels, paintOver, type Shape } from "@/lib/paint";
 import { cropOf, drawPhoto } from "@/lib/photo";
+import { withRun } from "@/lib/plan-run";
 import { nameOfCanvas, useStore } from "@/lib/store";
 import { fontStack, RADIUS, TILE, TILE_TEXT } from "@/lib/style";
-import { type CanvasElement, type EmojiElement, isMedia, type LinkElement, type MediaElement, type PhotoFilter } from "@/lib/types";
+import { type CanvasElement, type EmojiElement, isMedia, type LinkElement, type MediaElement, type PhotoFilter, type PlanElement } from "@/lib/types";
 import { useLook } from "./useLook";
+import { useRunning } from "./useRunning";
 
 /** Larger images are drawn from a copy of this size until they are shown bigger. */
 const PREVIEW_SIZE = 2048;
@@ -51,6 +53,7 @@ const ElementNode = memo(function ElementNode({ id }: { id: string }) {
   const near = useIsNear(id);
   const editing = useStore((s) => s.editingId === id);
   if (!el || !near) return null;
+  if (el.type === "plan") return <Plan el={el} />;
   return (
     <>
       {el.type === "emoji" && hasPictures ? <Sticker el={el} /> : !isMedia(el) ? <Painted el={el} editing={editing} /> : isLive(el) ? <Opening el={el} /> : <ImageNode el={el} />}
@@ -93,6 +96,18 @@ const Edge = ({ el }: { el: CanvasElement }) => (
     strokeScaleEnabled={false}
   />
 );
+
+/** Shows the time of the clock too while it runs. */
+function Plan({ el }: { el: PlanElement }) {
+  const { run, now } = useRunning(20_000);
+  const look = useLook();
+  return (
+    <>
+      <Shapes list={paint(withRun(el, run, now), look)} />
+      {el.labels && <Labels el={el} />}
+    </>
+  );
+}
 
 const KINDS = { Rect, Text, Line, Ellipse, Path } as const;
 

@@ -37,6 +37,7 @@ import {
   Trash2,
   Type,
   Ungroup,
+  Target,
   Wallet,
 } from "lucide-react";
 import { type MouseEvent, useState } from "react";
@@ -89,6 +90,9 @@ function ownActions(el: CanvasElement, playerId: string | null, playing: boolean
   }
   if (el.type === "money" && !el.locked) {
     return [{ label: "Open", name: "Open money", icon: Wallet, run: () => beginEdit(el.id) }];
+  }
+  if (el.type === "plan" && !el.locked) {
+    return [{ label: "Open", name: "Open habits", icon: Target, run: () => beginEdit(el.id) }];
   }
   if (el.type === "frame" && !el.locked) {
     return [{ label: "Column", name: "Keep in a column", icon: Columns3, on: !!el.stack, run: () => toggleColumn(el.id) }];

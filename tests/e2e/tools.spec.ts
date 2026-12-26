@@ -21,7 +21,7 @@ test("the toolbar has all tools", async ({ page }) => {
     "Shape", "Arrow", "Draw", "Frame", "Add canvas", "More tools",
   ]);
   await page.getByRole("button", { name: "More tools" }).click();
-  for (const name of ["Add link", "Screenshot", "Kanban board", "Countdown", "Money", "Voice note", "Open a PDF"]) {
+  for (const name of ["Add link", "Screenshot", "Kanban board", "Countdown", "Money", "Habits and goals", "Voice note", "Open a PDF"]) {
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }
   await page.keyboard.press("Escape");

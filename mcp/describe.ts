@@ -1,6 +1,7 @@
-import { today } from "../lib/dates";
+import { addDays, today } from "../lib/dates";
 import { byCategory, clientsOf, entriesIn, formatMoney, monthOf, shiftMonth, totalsOf, unpaidOf } from "../lib/money";
-import { type CanvasElement, isFile, textOf, type MoneyElement, type TodoItem } from "../lib/types";
+import { activeHabits, describeStreak, formatSpan, isBusy, minutesOf, noteOf, standingOf, streakOf, targetOf } from "../lib/plan";
+import { type CanvasElement, isFile, textOf, type MoneyElement, type PlanElement, type TodoItem } from "../lib/types";
 import { frameOf, nameOf, shortId, type Workspace } from "./workspace";
 
 /** Turns items into text that is easy to read for a language model. */
@@ -17,11 +18,11 @@ export function formatTime(seconds: number) {
 
 const indent = (text: string, by: string) => text.split("\n").map((line) => by + line).join("\n");
 
-const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-do list", draw: "drawing", board: "canvas card", money: "money card" };
+const TYPE_NAMES: Partial<Record<CanvasElement["type"], string>> = { todo: "to-do list", draw: "drawing", board: "canvas card", money: "money card", plan: "habits card" };
 export const typeName = (type: CanvasElement["type"]) => TYPE_NAMES[type] ?? type;
 
 export const TYPES = [
-  "note", "text", "todo", "image", "video", "audio", "link", "frame", "table", "board", "shape", "arrow", "draw", "emoji", "countdown", "money",
+  "note", "text", "todo", "image", "video", "audio", "link", "frame", "table", "board", "shape", "arrow", "draw", "emoji", "countdown", "money", "plan",
 ] as const satisfies CanvasElement["type"][];
 
 /** "3 notes, 1 video" */
@@ -71,6 +72,28 @@ export function describeMoney(el: MoneyElement, now: string) {
   return [`amounts in ${el.currency}, last ${MONTHS_SHOWN} months`, ...(known ? [known] : []), ...waiting, ...blocks].join("\n");
 }
 
+const DAYS_SHOWN = 14;
+
+/** Habits with their hours, what was done on the last days, and how far the goals are. */
+export function describePlan(el: PlanElement, now: string, elements: CanvasElement[] = []) {
+  const habits = activeHabits(el);
+  if (!habits.length && !el.goals.length) return "(no habits yet)";
+  const cards = elements.filter((other) => other.type === "money");
+  const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(now, -i)).filter((day) => el.days[day]?.done);
+  return [
+    ...habits.map((habit) => `habit ${habit.name}: ${formatSpan(habit.full)} a day, ${formatSpan(habit.busy)} on busy days${habit.at ? `, starts at ${habit.at}` : ""}, ${describeStreak(streakOf(el, now, habit))}`),
+    ...el.goals.map((goal) => {
+      const { value, target, expected, state } = standingOf(el, goal, now, cards);
+      const currency = cards.find((card) => card.id === goal.card)?.currency ?? "USD";
+      const show = (n: number) => (goal.kind === "money" ? formatMoney(n, currency) : `${Math.round(n * 10) / 10}${goal.kind === "hours" ? " h" : ""}`);
+      const place = goal.kind === "once" ? (state === "done" ? "done" : "open") : `${show(value)} of ${show(target)}${goal.kind === "money" ? " this month" : ""}`;
+      return `goal ${goal.name}: ${place}${goal.until ? `, until ${goal.until}` : ""}${state === "behind" ? ", behind" : state === "ahead" && expected !== null ? ", on time" : ""}`;
+    }),
+    ...(days.length ? [`last ${DAYS_SHOWN} days:`] : []),
+    ...days.map((day) => `    ${day}${isBusy(el, day) ? " (busy day)" : ""}: ${el.habits.filter((habit) => minutesOf(el, habit, day)).map((habit) => `${habit.name} ${formatSpan(minutesOf(el, habit, day))} of ${formatSpan(targetOf(el, habit, day))}${noteOf(el, habit, day) ? ` (${noteOf(el, habit, day)})` : ""}`).join(", ")}`),
+  ].join("\n");
+}
+
 export function describe(ws: Workspace, el: CanvasElement): string {
   const lock = (el.locked ? ", locked" : "") + (el.labels ? `, labels: ${el.labels.map((l) => l.text).join(", ")}` : "");
   const head = `- ${typeName(el.type)} [${shortId(el.id)}]${lock}`;
@@ -109,6 +132,7 @@ export function describe(ws: Workspace, el: CanvasElement): string {
   if (el.type === "emoji") return `${head}: ${el.emoji} ${el.name}`;
   if (el.type === "countdown") return `${head}${color}: ${el.title || "Countdown"}, until ${el.date}`;
   if (el.type === "money") return `${head}${color}: ${el.title || "Money"}\n${indent(describeMoney(el, monthOf(today())), "    ")}`;
+  if (el.type === "plan") return `${head}${color}: ${el.title || "Habits"}\n${indent(describePlan(el, today(), ws.elements), "    ")}`;
   if (el.type === "frame" && el.stack) return `- column [${shortId(el.id)}]${lock}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "frame") return `${head}${color}: ${el.title || "(untitled)"}`;
   if (el.type === "arrow") {

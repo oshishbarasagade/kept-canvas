@@ -2,7 +2,7 @@ import type Konva from "konva";
 import { FRAME_TITLE } from "./hit";
 import { controlOf } from "./connect";
 import { columnFoot } from "./columns";
-import { daysBetween, describeDue } from "./dates";
+import { addDays, daysBetween, describeDue, firstWeekday } from "./dates";
 import { EMOJI_FONT } from "./emoji-font";
 import {
   ARROW_TEXT,
@@ -19,6 +19,7 @@ import {
   measure,
   MONEY,
   NOTE,
+  PLAN,
   TABLE,
   tableRows,
   TODO,
@@ -26,6 +27,7 @@ import {
   todoTextWidth,
 } from "./measure";
 import { formatMoney, monthName, monthOf, monthTotals, totalsOf, unpaidOf } from "./money";
+import { activeHabits, describeStreak, firstDay, hueOf, HUES, isMet, minutesOf, ofHours, rangeOf, shareOf, streakOf, targetOf, totalsOn } from "./plan";
 import { getState, nameOfCanvas } from "./store";
 import { cardOf, FILL, fillOf, frameOf, MONEY_COLORS, type Look, lineColor, PAPER, paperOf, RADIUS } from "./style";
 import type { AudioElement, CanvasElement, CountdownElement, LinkElement, NoteElement, Point, TodoElement } from "./types";
@@ -417,6 +419,58 @@ function shapesOf(el: CanvasElement, look: Look, audio?: AudioState): Shape[] {
           fill: colors.muted, fontSize: 12.5 * k },
         ...row("Income", income, MONEY_COLORS.in, 122),
         ...row("Expenses", spent, MONEY_COLORS.out, 151),
+      ];
+    }
+    case "plan": {
+      const colors = cardOf(el, look);
+      const day = look.today;
+      const k = el.width / PLAN.width;
+      const line = { ...oneLine, x: el.x + 20 * k, width: el.width - 40 * k };
+      const at = (y: number) => el.y + y * k;
+      const habits = activeHabits(el);
+      const streak = streakOf(el, day);
+      const { done, plan, share } = totalsOn(el, day);
+      const [value, rest] = ofHours(done, plan);
+      const green = HUES[3];
+      const head: Shape[] = [
+        { ...card(colors), cornerRadius: 14 * k },
+        { kind: "Text", ...line, y: at(16), text: el.title || "Habits", fill: colors.ink, fontSize: 14.5 * k, fontStyle: "600" },
+        { kind: "Text", ...line, y: at(37), text: new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }), fill: colors.muted, fontSize: 12.5 * k },
+      ];
+      if (!habits.length) return [...head, { kind: "Text", ...line, y: at(74), text: "Double-click to add your habits", fill: colors.muted, fontSize: 12.5 * k }];
+
+      const wide = measure(value, 32 * k, undefined, 1, "700").width;
+      // The last weeks, one column for each, up to the one of today.
+      const pitch = line.width / PLAN.weeks;
+      const box = pitch - 2.2 * k;
+      const from = addDays(rangeOf("week", day, firstWeekday())[0], -7 * (PLAN.weeks - 1));
+      const top = PLAN.top + habits.length * PLAN.row + 14;
+      const first = firstDay(el);
+      return [
+        ...head,
+        ...(streak ? [{ kind: "Text" as const, ...line, y: at(17), align: "right", text: describeStreak(streak), fill: colors.muted, fontSize: 12.5 * k }] : []),
+        { kind: "Text", ...text, x: line.x, y: at(62), text: value, fill: colors.ink, fontSize: 32 * k, fontStyle: "700", lineHeight: 1 },
+        { kind: "Text", ...text, x: line.x + wide + 6 * k, y: at(74), text: rest, fill: colors.muted, fontSize: 13.5 * k },
+        { kind: "Text", ...line, y: at(74), align: "right", text: `${Math.floor(share * 100)}%`, fill: colors.ink, fontSize: 13.5 * k, fontStyle: "600" },
+        { kind: "Rect", x: line.x, y: at(104), width: line.width, height: 6 * k, cornerRadius: 3 * k, fill: colors.ink, opacity: 0.1 },
+        ...(share ? [{ kind: "Rect" as const, x: line.x, y: at(104), width: Math.max(line.width * share, 6 * k), height: 6 * k, cornerRadius: 3 * k, fill: green }] : []),
+        ...habits.flatMap((habit, i): Shape[] => {
+          const y = PLAN.top + i * PLAN.row;
+          const met = isMet(el, habit, day);
+          const [got, need] = ofHours(minutesOf(el, habit, day), targetOf(el, habit, day));
+          return [
+            { kind: "Rect", x: line.x, y: at(y + 3), width: 10 * k, height: 10 * k, cornerRadius: 3 * k, fill: hueOf(habit), opacity: 0.25 + 0.75 * shareOf(el, habit, day) },
+            { kind: "Text", ...line, x: line.x + 19 * k, width: line.width - 110 * k, y: at(y), text: habit.name, fill: colors.ink, fontSize: 13 * k },
+            { kind: "Text", ...line, y: at(y), align: "right", text: `${got} ${need}`, fill: met ? colors.ink : colors.muted, fontSize: 12.5 * k, fontStyle: met ? "600" : "normal" },
+          ];
+        }),
+        ...Array.from({ length: PLAN.weeks * 7 }, (_, i): Shape | null => {
+          const date = addDays(from, i);
+          if (date > day) return null;
+          const part = date < first ? 0 : totalsOn(el, date).share;
+          return { kind: "Rect", x: line.x + Math.floor(i / 7) * pitch, y: at(top) + (i % 7) * pitch, width: box, height: box, cornerRadius: 2.5 * k,
+            fill: part ? green : colors.ink, opacity: part ? 0.25 + 0.75 * part : 0.08 };
+        }).filter((shape) => shape !== null),
       ];
     }
     case "text":

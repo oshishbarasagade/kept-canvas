@@ -1,8 +1,8 @@
 import { COLUMN, nextInColumn } from "./columns";
-import { COUNTDOWN, fit, MONEY, NOTE } from "./measure";
+import { COUNTDOWN, fit, MONEY, NOTE, PLAN } from "./measure";
 import { guessCurrency } from "./money";
 import { commit, createAndEdit, getState, select, topZ, toolColor, useStore } from "./store";
-import type { CountdownElement, FrameElement, MoneyElement, NoteColor, Point } from "./types";
+import type { CountdownElement, FrameElement, MoneyElement, NoteColor, PlanElement, Point } from "./types";
 
 const COLUMNS: [title: string, color: NoteColor][] = [["To do", "sky"], ["Doing", "sand"], ["Done", "sage"]];
 
@@ -73,4 +73,21 @@ export function addMoney(at: Point) {
 export function changeMoney(id: string, change: Partial<Pick<MoneyElement, "title" | "currency" | "entries" | "clients">>) {
   const el = getState().elements[id];
   if (el?.type === "money" && !el.locked) commit({ [id]: { ...el, ...change } }, { immediate: true });
+}
+
+/** A new card for habits and goals, which opens right away. */
+export function addPlan(at: Point) {
+  const el: PlanElement = fit({
+    id: crypto.randomUUID(), canvasId: getState().canvasId, type: "plan", title: "", habits: [], goals: [], days: {}, z: topZ() + 1,
+    x: at.x - PLAN.width / 2, y: at.y - 110, width: PLAN.width, height: 0, ...toolColor("plan"),
+  });
+  commit({ [el.id]: el }, { immediate: true });
+  select([el.id]);
+  useStore.setState({ planId: el.id, tool: "select" });
+}
+
+/** Changes a card with habits. `make` gets it as it is now, because the clock can add time meanwhile. */
+export function changePlan(id: string, make: (el: PlanElement) => PlanElement) {
+  const el = getState().elements[id];
+  if (el?.type === "plan" && !el.locked) commit({ [id]: fit(make(el)) }, { immediate: true });
 }

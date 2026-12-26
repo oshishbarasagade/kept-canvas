@@ -1,7 +1,7 @@
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, Clock, type LucideIcon, Repeat, X } from "lucide-react";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { setDue } from "@/lib/actions";
-import { addDays, dayOf, describeDue, describeTime, fromMinutes, toMinutes } from "@/lib/dates";
+import { addDays, dayOf, describeDue, describeTime, firstWeekday, fromMinutes, toMinutes } from "@/lib/dates";
 import { canNotify } from "@/lib/reminders";
 import { useStore } from "@/lib/store";
 import type { When } from "@/lib/todo";
@@ -13,15 +13,6 @@ const TIMES = ["09:00", "12:00", "15:00", "18:00", "21:00"];
 const CHIP =
   "h-8 rounded-full px-3 whitespace-nowrap ring-1 ring-tint/[0.1] ring-inset transition-colors hover:bg-hover aria-pressed:bg-ink aria-pressed:font-medium aria-pressed:text-on-ink aria-pressed:ring-0";
 const SMALL = "text-[calc(11.5px*var(--text))]";
-
-/** Weeks start on Sunday or Monday (or Saturday), depending on the country. */
-function firstWeekday() {
-  const locale = new Intl.Locale(navigator.language) as Intl.Locale & {
-    getWeekInfo?: () => { firstDay: number };
-    weekInfo?: { firstDay: number };
-  };
-  return ((locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1) % 7;
-}
 
 /** Day and time for the tasks of a list. */
 export function DatesDialog() {

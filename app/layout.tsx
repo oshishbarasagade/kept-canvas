@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 const description =
-  "A minimal infinite canvas for images, videos and notes. Free, open source, and stored only on your device.";
+  "A minimal infinite canvas for images, videos and notes. Free, with no account, and stored only on your device.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://kept-canvas.vercel.app"),

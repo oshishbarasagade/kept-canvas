@@ -7,7 +7,8 @@
 ![The canvas with a frame, notes, a to-do list, audio and a link](docs/screenshot.png)
 
 A minimal infinite canvas for images, videos and notes. No account, no cloud, no subscription:
-everything is stored in your browser and works offline. Free and open source under the MIT License.
+everything is stored in your browser and works offline. Free to use, with its code open to read.
+Selling it is not allowed, see [License](#license).
 
 ## Run it
 
@@ -191,6 +192,14 @@ belongs, so playback stays native and efficient while notes and images can still
 npm test           # unit tests
 npm run test:e2e   # builds, then tests the real app (needs Google Chrome)
 ```
+
+## License
+
+Kept is under the MIT License with the [Commons Clause](https://commonsclause.com), see [LICENSE](LICENSE).
+You may use it, also for your work, and you may change and share it. You may not sell it, or a paid product
+or service that is mostly Kept. Versions up to 1.11.2 were published under the MIT License alone.
+
+The parts below come from others and keep their own licenses.
 
 Emoji pictures are [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft (MIT). iPhones, iPads and
 Macs show the Apple emojis of their own system instead; these are not part of Kept. PDFs are read with

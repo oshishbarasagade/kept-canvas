@@ -1,7 +1,7 @@
 {
   "name": "kept",
   "displayName": "Kept",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "Lets Claude read your Kept canvases and add to them: notes, to-dos, images and videos.",
   "author": {
     "name": "Kept",
@@ -9,7 +9,7 @@
   },
   "homepage": "https://kept-canvas.vercel.app",
   "repository": "https://github.com/oshishbarasagade/kept-canvas",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "mcpServers": {
     "kept": {
       "command": "node",

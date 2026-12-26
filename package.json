@@ -1,8 +1,8 @@
 {
   "name": "kept-canvas",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "A minimal, local-first infinite canvas for images, videos and notes.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
   "scripts": {

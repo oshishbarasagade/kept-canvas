@@ -33,4 +33,4 @@ It reads the connected folder, and leaves requests for changes in its `inbox`. K
 while it is open, shows a message, and undo works. Nothing can be deleted. The plugin makes no
 connections to the internet. It starts Chrome or Edge in the background to draw pictures.
 
-Source: `mcp/` in the [repository](https://github.com/oshishbarasagade/kept-canvas). MIT License.
+Source: `mcp/` in the [repository](https://github.com/oshishbarasagade/kept-canvas). MIT License with the Commons Clause: free to use, not to sell.

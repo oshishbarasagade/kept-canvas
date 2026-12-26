@@ -1,16 +1,16 @@
 import { Bell, BellOff, ChevronLeft, ChevronRight, Flame, type LucideIcon, Minus, Pause, Pencil, Play, Plus, Square, Sun, Trash2, Zap } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { changePlan } from "@/lib/cards";
-import { addDays, describeDay, describeTime } from "@/lib/dates";
+import { addDays, describeDay, describeTime, firstWeekday } from "@/lib/dates";
 import {
-  DAY_MINUTES, describeStreak, formatClock, formatHours, formatSpan, habitsOn, HUES, hueOf, iconFor, isBusy, isMet, MAX_HABITS, minutesOf, noteOf, ofHours, shareOf, streakOf, targetOf, totalsOn, withBusy, withHabit,
+  DAY_MINUTES, daysIn, describeStreak, formatClock, formatHours, formatSpan, habitsOn, HUES, hueOf, iconFor, isBusy, isMet, MAX_HABITS, minutesOf, noteOf, ofHours, rangeOf, shareOf, streakOf, targetOf, totalsOn, withBusy, withHabit,
   withMinutes, withNote, withoutHabit,
 } from "@/lib/plan";
 import { finishRun, mayNotify, pauseRun, resumeRun, startRun } from "@/lib/plan-clock";
 import { elapsedOf, type Run } from "@/lib/plan-run";
 import type { PlanElement, PlanHabit } from "@/lib/types";
 import { Drop, TimeField } from "./Fields";
-import { CHIP, HabitIcon, ICONS, intoView, QUIET, Segments, SMALL, SOLID, TILE, TileName, tint, TITLE } from "./PlanParts";
+import { glow, HabitIcon, HERO, ICONS, intoView, QUIET, Segments, SMALL, SOLID, TILE, TileName, tint, TITLE } from "./PlanParts";
 
 const STEP = 30;
 const RADIUS = 42;
@@ -48,7 +48,8 @@ export function PlanToday({ el, shown, run, now, day, today, onDay }: Props) {
 
   return (
     <div className="p-5">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+      <div className={HERO} style={glow(HUES[3])}>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-4 max-[560px]:gap-x-3">
         <div className="relative grid size-[96px] shrink-0 place-items-center">
           <svg viewBox="0 0 96 96" className="absolute inset-0 -rotate-90" aria-hidden>
             <circle cx="48" cy="48" r={RADIUS} fill="none" strokeWidth="8" className="stroke-tint/[0.08]" />
@@ -59,7 +60,7 @@ export function PlanToday({ el, shown, run, now, day, today, onDay }: Props) {
           </svg>
           <span className="text-[calc(19px*var(--text))] font-bold tracking-[-0.02em] tabular-nums">{Math.floor(share * 100)}%</span>
         </div>
-        <div className="min-w-[180px] flex-1">
+        <div className="min-w-[180px] flex-1 max-[560px]:min-w-[140px]">
           <div className="-ml-2 flex items-center text-muted">
             <button type="button" aria-label="Previous day" onClick={() => onDay(addDays(day, -1))} className="icon-button !size-7">
               <ChevronLeft size={16} strokeWidth={1.8} />
@@ -85,8 +86,10 @@ export function PlanToday({ el, shown, run, now, day, today, onDay }: Props) {
           className="max-[560px]:w-full"
         />
       </div>
+      <Week el={shown} day={day} today={today} onDay={onDay} />
+      </div>
 
-      <ul className="mt-5 flex flex-col gap-2">
+      <ul className={`flex flex-col gap-2 ${habits.length ? "mt-3" : ""}`}>
         {habits.map((habit) =>
           draft?.id === habit.id ? (
             <li key={habit.id}>
@@ -115,17 +118,26 @@ export function PlanToday({ el, shown, run, now, day, today, onDay }: Props) {
           <HabitForm draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} />
         </div>
       ) : !habits.length ? (
-        <div className="rounded-[14px] bg-well p-5 text-center">
-          <p className="font-semibold">What do you want to do every day?</p>
-          <p className="mx-auto mt-1 max-w-[380px] text-muted">Give it a number of hours for a full day, and fewer for a busy one. Both keep your streak.</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-            {IDEAS.map(([name, full, busy]) => (
-              <button key={name} type="button" onClick={() => setDraft(blank(name, full, busy))} className={CHIP}>{name}</button>
+        <div className="mt-5">
+          <h3 className="text-[calc(17px*var(--text))] font-semibold tracking-[-0.015em]">What do you want to do every day?</h3>
+          <p className="mt-0.5 text-muted">Pick one to start with. On busy days the smaller goal is enough to keep your streak.</p>
+          <div className="mt-3.5 grid grid-cols-3 gap-2.5 max-[620px]:grid-cols-2">
+            {IDEAS.map(([name, full, busy], hue) => (
+              <button
+                key={name} type="button" onClick={() => setDraft({ ...blank(name, full, busy), hue })}
+                className="group/idea relative flex flex-col items-start rounded-[16px] bg-tint/[0.04] p-3.5 text-left ring-1 ring-tint/[0.06] transition-[background-color,translate] duration-150 ring-inset hover:-translate-y-0.5 hover:bg-tint/[0.075]"
+                style={{ backgroundImage: `radial-gradient(180px 120px at 0 0, ${tint(HUES[hue]!, 12)}, transparent)` }}
+              >
+                <HabitIcon habit={{ icon: iconFor(name), hue }} size={36} />
+                <span className="mt-2.5 max-w-full truncate text-[calc(14px*var(--text))] font-semibold">{name}</span>
+                <span className={`mt-0.5 text-muted ${SMALL}`}>{formatSpan(full)}, busy day {formatSpan(busy)}</span>
+                <span aria-hidden className="absolute top-3.5 right-3.5 grid size-7 place-items-center rounded-full bg-tint/[0.07] text-muted transition-colors group-hover/idea:bg-ink group-hover/idea:text-on-ink"><Plus size={14} strokeWidth={2.2} /></span>
+              </button>
             ))}
-            <button type="button" onClick={() => setDraft(blank())} className={`${CHIP} flex items-center gap-1 !bg-ink font-medium !text-on-ink`}>
-              <Plus size={14} strokeWidth={2} /> Your own
-            </button>
           </div>
+          <button type="button" onClick={() => setDraft(blank())} className="mt-2.5 flex h-12 w-full items-center justify-center gap-2 rounded-[16px] bg-ink font-semibold text-on-ink transition-opacity hover:opacity-90">
+            <Plus size={16} strokeWidth={2.2} /> Your own
+          </button>
         </div>
       ) : (
         el.habits.filter((habit) => !habit.ended).length < MAX_HABITS && (
@@ -134,6 +146,30 @@ export function PlanToday({ el, shown, run, now, day, today, onDay }: Props) {
           </button>
         )
       )}
+    </div>
+  );
+}
+
+/** The days around `day`, each with a ring for how much of it is done. */
+function Week({ el, day, today, onDay }: { el: PlanElement; day: string; today: string; onDay: (day: string) => void }) {
+  return (
+    <div role="group" aria-label="Week" className="mt-4 grid grid-cols-7 gap-1.5 border-t border-line pt-3 max-[560px]:gap-0.5">
+      {daysIn(rangeOf("week", day, firstWeekday())).map((date) => {
+        const at = new Date(`${date}T12:00`);
+        const share = date > today ? 0 : totalsOn(el, date).share;
+        return (
+          <button
+            key={date} type="button" disabled={date > today} aria-pressed={date === day} onClick={() => onDay(date)}
+            aria-label={`${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}, ${Math.floor(share * 100)}%`}
+            className="flex flex-col items-center gap-1.5 rounded-[13px] py-2 text-muted transition-colors enabled:hover:bg-hover disabled:opacity-40 aria-pressed:bg-tint/[0.08] aria-pressed:text-ink"
+          >
+            <span className={SMALL}>{at.toLocaleDateString(undefined, { weekday: "short" })}</span>
+            <span className="grid size-8 place-items-center rounded-full p-[2.5px]" style={{ background: `conic-gradient(${HUES[3]} ${share * 360}deg, ${tint("var(--color-tint)", 10)} 0)` }}>
+              <span className={`grid size-full place-items-center rounded-full bg-raised font-medium tabular-nums ${date === today ? "text-ink" : ""} ${SMALL}`}>{at.getDate()}</span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -263,8 +299,7 @@ function HabitForm({ draft, onChange, onSave, onCancel, onDelete }: FormProps) {
   return (
     <form
       ref={intoView} onSubmit={submit} aria-label={draft.id ? "Change the habit" : "New habit"}
-      className="animate-fade rounded-[18px] bg-well p-5 ring-1 ring-tint/[0.07] ring-inset max-[560px]:p-4"
-      style={{ backgroundImage: `radial-gradient(420px 180px at 0 0, ${tint(color, 13)}, transparent)` }}
+      className={`animate-fade ${HERO}`} style={glow(color)}
     >
       <div className="flex items-center gap-4">
         <Drop

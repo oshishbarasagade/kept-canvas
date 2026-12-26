@@ -202,3 +202,12 @@ export function SelectField({ label, value, options, none, onChange }: SelectPro
     </Drop>
   );
 }
+
+export const Switch = ({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) => (
+  <button
+    type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
+    className="relative h-6 w-10 shrink-0 rounded-full bg-tint/[0.14] transition-colors aria-checked:bg-good"
+  >
+    <span className={`absolute top-[3px] left-[3px] size-[18px] rounded-full bg-white shadow-sm transition-transform ${on ? "translate-x-4" : ""}`} />
+  </button>
+);

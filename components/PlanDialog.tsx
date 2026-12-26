@@ -9,7 +9,7 @@ import { useStore } from "@/lib/store";
 import { PLAN_ALERTS, type PlanAlert, type PlanElement } from "@/lib/types";
 import { Dialog } from "./Dialog";
 import { PlanGoals } from "./PlanGoals";
-import { TimeField } from "./Fields";
+import { Switch, TimeField } from "./Fields";
 import { CHIP, Segments, SMALL } from "./PlanParts";
 import { PlanStats } from "./PlanStats";
 import { PlanToday } from "./PlanToday";
@@ -62,7 +62,7 @@ export function PlanDialog({ id }: { id: string }) {
           {view === "today" && <PlanToday el={el} shown={shown} run={run} now={now} day={day ?? today} today={today} onDay={(next) => setDay(next === today ? null : next)} />}
           {view === "stats" && (
             <PlanStats
-              el={shown} today={today}
+              el={shown} today={today} onAdd={() => tab("today")}
               onEdit={(chosen) => {
                 setView("today");
                 setDay(chosen === today ? null : chosen);
@@ -115,16 +115,13 @@ function Alerts({ el, today }: { el: PlanElement; today: string }) {
                   <TimeField label="Time of the evening summary" time={el.evening ?? EVENING} onChange={(evening) => changePlan(el.id, (plan) => ({ ...plan, evening }))} />
                 </div>
               )}
-              <button
-                type="button" role="switch" aria-checked={on} aria-label={name}
-                onClick={() => {
+              <Switch
+                label={name} on={on}
+                onChange={() => {
                   if (!on) mayNotify();
                   changePlan(el.id, (plan) => ({ ...plan, quiet: on ? [...(plan.quiet ?? []), alert] : plan.quiet?.filter((one) => one !== alert) }));
                 }}
-                className="relative h-6 w-10 shrink-0 rounded-full bg-tint/[0.14] transition-colors aria-checked:bg-good"
-              >
-                <span className={`absolute top-[3px] left-[3px] size-[18px] rounded-full bg-white shadow-sm transition-transform ${on ? "translate-x-4" : ""}`} />
-              </button>
+              />
             </li>
           );
         })}

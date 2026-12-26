@@ -7,7 +7,7 @@ import { activeHabits, formatNumber, formatSpan, HUES, hueOf, MAX_GOALS, standin
 import { allMoney } from "@/lib/plan-clock";
 import type { MoneyElement, PlanElement, PlanGoal } from "@/lib/types";
 import { DateField, SelectField } from "./Fields";
-import { CHIP, FIELD, HabitIcon, intoView, Labelled, QUIET, SMALL, SOLID, tint, TITLE } from "./PlanParts";
+import { CHIP, FIELD, glow, HabitIcon, HERO, intoView, Labelled, QUIET, SMALL, SOLID, tint, TITLE } from "./PlanParts";
 
 const KINDS = [["number", "A number", TrendingUp], ["hours", "Hours of a habit", Timer], ["money", "Monthly income", Wallet], ["once", "Done once", Flag]] as const;
 const numberOf = (text: string) => {
@@ -69,10 +69,15 @@ export function PlanGoals({ el, shown, today }: { el: PlanElement; shown: PlanEl
       {draft && !draft.id ? (
         <div className={el.goals.length ? "mt-2.5" : ""}>{form}</div>
       ) : !el.goals.length ? (
-        <div className="rounded-[14px] bg-well p-6 text-center">
-          <p className="font-semibold">Where do you want to be at the end of the year?</p>
-          <p className="mx-auto mt-1 max-w-[400px] text-muted">Followers, books, hours of a habit or income every month. A line on each bar shows where you should be today.</p>
-          <button type="button" onClick={() => setDraft(blank())} className={`mx-auto mt-4 ${SOLID}`}><Plus size={15} strokeWidth={2} /> Add a goal</button>
+        <div className={`${HERO} flex flex-col items-center !py-12 text-center`} style={{ backgroundImage: `radial-gradient(460px 220px at 50% 0, ${tint(HUES[1], 14)}, transparent)` }}>
+          <div className="flex -space-x-2" aria-hidden>
+            {KINDS.map(([kind, , Icon], i) => (
+              <span key={kind} className="grid size-12 place-items-center rounded-[15px] bg-raised shadow-chip" style={{ rotate: `${(i - 1.5) * 6}deg`, color: [HUES[1], HUES[3], HUES[2], HUES[5]][i] }}><Icon size={20} strokeWidth={1.8} /></span>
+            ))}
+          </div>
+          <h3 className="mt-6 text-[calc(18px*var(--text))] font-semibold tracking-[-0.015em]">Where do you want to be at the end of the year?</h3>
+          <p className="mt-1.5 max-w-[420px] text-muted">Followers, books, hours of a habit or income every month. A line on each bar shows where you should be today.</p>
+          <button type="button" onClick={() => setDraft(blank())} className={`mt-5 !h-10 !rounded-[12px] !px-5 ${SOLID}`}><Plus size={15} strokeWidth={2} /> Add a goal</button>
         </div>
       ) : (
         el.goals.length < MAX_GOALS && (
@@ -199,8 +204,7 @@ function GoalForm({ draft, el, today, cards, onChange, onSave, onCancel, onDelet
   return (
     <form
       ref={intoView} onSubmit={submit} aria-label={draft.id ? "Change the goal" : "New goal"}
-      className="animate-fade rounded-[18px] bg-well p-5 ring-1 ring-tint/[0.07] ring-inset max-[560px]:p-4"
-      style={{ backgroundImage: `radial-gradient(420px 180px at 0 0, ${tint(color, 13)}, transparent)` }}
+      className={`animate-fade ${HERO}`} style={glow(color)}
     >
       <div className="flex items-center gap-4">
         <span className="grid size-14 shrink-0 place-items-center rounded-[17px] transition-colors" style={{ color, background: tint(color, 16) }}><Icon size={26} strokeWidth={1.8} /></span>

@@ -1,18 +1,18 @@
-import { Check, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Flame, type LucideIcon, Pencil, Plus } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { addDays, describeDay, firstWeekday } from "@/lib/dates";
 import {
   daysIn, describeStreak, firstDay, formatHours, habitsOn, hueOf, HUES, isBusy, isComplete, isMet, minutesOf, noteOf, ofHours, type Period, PERIODS, rangeOf, streakOf, sumOf, targetOf, totalsOn,
 } from "@/lib/plan";
 import type { PlanElement, PlanHabit } from "@/lib/types";
-import { HabitIcon, Segments, SMALL, tint } from "./PlanParts";
+import { HabitIcon, HERO, Segments, SMALL, SOLID, TILE, tint } from "./PlanParts";
 
 const NAMES: Record<Period, string> = { week: "Week", month: "Month", year: "Year" };
 
-type Props = { el: PlanElement; today: string; onEdit: (day: string) => void };
+type Props = { el: PlanElement; today: string; onEdit: (day: string) => void; onAdd: () => void };
 
 /** Every habit with a box for each day, and in words what was done on one of them. */
-export function PlanStats({ el, today, onEdit }: Props) {
+export function PlanStats({ el, today, onEdit, onAdd }: Props) {
   const [period, setPeriod] = useState<Period>("week");
   const [day, setDay] = useState(today);
   const start = firstWeekday();
@@ -30,6 +30,7 @@ export function PlanStats({ el, today, onEdit }: Props) {
   };
   const habits = el.habits.filter((habit) => !habit.ended || habit.ended > from);
 
+  if (!el.habits.length) return <Empty onAdd={onAdd} />;
   return (
     <div className="flex min-h-full max-[760px]:flex-col">
       <div className="min-w-0 flex-1 p-5">
@@ -42,16 +43,16 @@ export function PlanStats({ el, today, onEdit }: Props) {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <Tile value={formatHours(sum.done)} label={sum.plan ? `of ${formatHours(sum.plan)}, ${share}%` : "done"} />
-          <Tile value={`${sum.finished}`} label={`of ${sum.counted} ${sum.counted === 1 ? "day" : "days"} finished`} />
-          <Tile value={`${streakOf(el, today)}`} label="days in a row" />
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
+          <Tile icon={Clock} hue={1} value={formatHours(sum.done)} label={sum.plan ? `of ${formatHours(sum.plan)}, ${share}%` : "done"} />
+          <Tile icon={CircleCheck} hue={3} value={`${sum.finished}`} label={`of ${sum.counted} ${sum.counted === 1 ? "day" : "days"} finished`} />
+          <Tile icon={Flame} hue={0} value={`${streakOf(el, today)}`} label="days in a row" />
         </div>
 
-        <div className="mt-5 flex flex-col gap-5">
+        <div className="mt-2.5 flex flex-col gap-2.5">
           {habits.length > 1 && <Boxes el={el} days={days} today={today} day={day} period={period} start={start} onDay={setDay} />}
           {habits.map((habit) => <Boxes key={habit.id} el={el} habit={habit} days={days} today={today} day={day} period={period} start={start} onDay={setDay} />)}
-          {!habits.length && <p className="py-10 text-center text-muted">Add a habit under Today, and its days show up here.</p>}
+          {!habits.length && <p className="py-10 text-center text-muted">There were no habits yet.</p>}
         </div>
         {habits.length > 0 && (
           <div className={`mt-5 flex items-center gap-1.5 text-faint ${SMALL}`} aria-hidden>
@@ -66,10 +67,25 @@ export function PlanStats({ el, today, onEdit }: Props) {
   );
 }
 
-const Tile = ({ value, label }: { value: string; label: string }) => (
-  <div className="rounded-[12px] bg-well px-3 py-2.5">
-    <p className="truncate text-[calc(19px*var(--text))] font-bold tracking-[-0.02em] tabular-nums">{value}</p>
-    <p className={`text-muted ${SMALL}`}>{label}</p>
+const Tile = ({ icon: Icon, hue, value, label }: { icon: LucideIcon; hue: number; value: string; label: string }) => (
+  <div className={TILE} style={{ backgroundImage: `radial-gradient(150px 90px at 0 0, ${tint(HUES[hue]!, 12)}, transparent)` }}>
+    <Icon size={17} strokeWidth={1.9} style={{ color: HUES[hue] }} />
+    <p className="mt-2.5 truncate text-[calc(22px*var(--text))] leading-tight font-bold tracking-[-0.025em] tabular-nums">{value}</p>
+    <p className={`mt-0.5 text-muted ${SMALL}`}>{label}</p>
+  </div>
+);
+
+/** Boxes that get stronger to the right, to show what will be here. */
+const Empty = ({ onAdd }: { onAdd: () => void }) => (
+  <div className="flex min-h-full flex-col p-5">
+    <div className={`${HERO} flex flex-1 flex-col items-center justify-center overflow-hidden text-center`} style={{ backgroundImage: `radial-gradient(520px 300px at 50% 0, ${tint(HUES[3], 13)}, transparent)` }}>
+      <div aria-hidden className="grid grid-flow-col grid-rows-5 gap-1.5" style={{ maskImage: "linear-gradient(to right, transparent, black 45%, black 55%, transparent)" }}>
+        {Array.from({ length: 80 }, (_, i) => <span key={i} className="size-6 rounded-[7px] max-[560px]:size-4 max-[560px]:rounded-[5px]" style={{ background: fillOf(HUES[3], [0, 0.4, 0, 0.75, 0.15, 1, 0, 0.55, 0.25, 0, 0.9][(i * 7) % 11]!) }} />)}
+      </div>
+      <h3 className="mt-8 text-[calc(18px*var(--text))] font-semibold tracking-[-0.015em]">Every day gets a box here</h3>
+      <p className="mt-1.5 max-w-[380px] text-muted">The more you do, the stronger its colour. See your hours, finished days and streak by week, month and year.</p>
+      <button type="button" onClick={onAdd} className={`mt-5 !h-10 !rounded-[12px] !px-5 ${SOLID}`}><Plus size={15} strokeWidth={2} /> Add a habit</button>
+    </div>
   </div>
 );
 
@@ -90,7 +106,7 @@ const Boxes = memo(function Boxes({ el, habit, days, today, day, period, start, 
   const weeks = Math.ceil((offset + days.length) / 7);
   const name = habit?.name ?? "All together";
   return (
-    <section aria-label={name}>
+    <section aria-label={name} className={TILE}>
       <div className="flex items-center gap-2.5">
         {habit && <HabitIcon habit={habit} size={26} />}
         <h3 className="min-w-0 truncate font-medium">{name}</h3>

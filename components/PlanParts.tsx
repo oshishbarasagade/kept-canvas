@@ -55,6 +55,10 @@ export function Segments<T extends string>({ label, value, options, onChange, cl
   );
 }
 
+/** The most important panel of a view, with some light of its colour in the corner. */
+export const HERO = "rounded-[18px] bg-well p-5 ring-1 ring-tint/[0.07] ring-inset max-[560px]:p-4";
+export const glow = (color: string) => ({ backgroundImage: `radial-gradient(420px 180px at 0 0, ${tint(color, 13)}, transparent)` });
+
 /** A part of a form: a small name with its value below. */
 export const TILE = "flex min-w-0 flex-col rounded-[14px] bg-tint/[0.045] p-3.5 ring-1 ring-tint/[0.06] ring-inset";
 /** The name of what is being made, as large as it will be read. */

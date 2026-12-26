@@ -96,6 +96,8 @@
 }
 
 @theme {
+  /* Pixels, because the app has its own text size. With another one in the browser, only some parts would grow. */
+  --spacing: 4px;
   --font-sans: var(--app-font, Inter, ui-sans-serif, system-ui, sans-serif);
   /* Set from the settings. Follows the canvas, not the theme. */
   --color-canvas: var(--canvas-background, #202127);
@@ -218,6 +220,28 @@
   :focus-visible {
     outline: 1.5px solid color-mix(in srgb, var(--color-ink) 75%, transparent);
     outline-offset: 2px;
+  }
+  /* Slim and without arrows. */
+  ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3.5px solid transparent;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--color-tint) 20%, transparent) content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--color-tint) 36%, transparent);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--color-tint) 24%, transparent) transparent;
+    }
   }
   ::selection {
     background: rgb(140 160 200 / 0.35);
